@@ -17,7 +17,8 @@ class CilExecConfigTest {
         CilExecConfig fresh = CilExecConfig.loadLocal(54321, true);
         CilExecConfig existing = CilExecConfig.loadLocal(54321, false);
 
-        assertEquals("jdbc:postgresql://127.0.0.1:54321/cilexec",
+        assertEquals("jdbc:postgresql://127.0.0.1:54321/cilexec"
+                        + "?socketFactory=com.follarce.app.LocalPostgresSocketFactory",
                 fresh.runtimeDatabase().jdbcUrl());
         assertNull(fresh.runtimeDatabase().passwordFile());
         assertNull(fresh.effectDatabase().passwordFile());

@@ -61,7 +61,7 @@ rows. An in-flight transaction is rolled back and its execution slice may run ag
 
 ### Standalone JAR (Windows x64, Linux x64/ARM64, macOS ARM64) — the supported distribution
 
-Install Java 26, then build or place the shaded `cilexec-app.jar` in the directory where the
+Install Java 25 or newer, then build or place the shaded `cilexec-app.jar` in the directory where the
 instance should live:
 
 ```bash
@@ -95,7 +95,7 @@ refused by the same format fence before any migration runs.
 
 ### Source checkout
 
-Running from a source checkout requires JDK 26 and Maven 3.9+.
+Running from a source checkout requires JDK 25 or newer and Maven 3.9+.
 
 ```bash
 mvn package

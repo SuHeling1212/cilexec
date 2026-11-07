@@ -556,7 +556,7 @@ def write_release_metadata(directory: Path, identity: dict[str, Any]) -> None:
     release_text = f"""CilExec {identity['version']}
 
 Build revision: {identity['revision']}
-Runtime requirement: Java 26
+Runtime requirement: Java 25 or newer
 Market server requirement: Java 21 or newer
 Market protocol: cilexec.market/v1
 Published packages: {packages}

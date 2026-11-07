@@ -72,6 +72,25 @@ class MarketRuntimeFunctionsTest {
     }
 
     @Test
+    void reusesAnotherUsersReleaseWithoutDownloadingPackageBytes() throws Exception {
+        byte[] database = "shared-package".getBytes(StandardCharsets.UTF_8);
+        String sha256 = hex(MessageDigest.getInstance("SHA-256").digest(database));
+        FakeHost host = new FakeHost(database, sha256);
+        host.sharedRelease = true;
+        FclFunctionRegistry registry = new FclFunctionRegistry();
+        new MarketRuntimeFunctions(host).register(registry);
+        var invocation = new FclFunctionRegistry.Invocation(8, new FclContinuation());
+        registry.invoke("market.configure", List.of("http://market.example:8787"), invocation);
+
+        Map<?, ?> result = (Map<?, ?>) registry.invoke("market.install", List.of(sha256),
+                invocation);
+        assertEquals(true, result.get("reused"));
+        assertEquals(0, host.downloads);
+        assertEquals(0, host.installs);
+        assertEquals(1, ((List<?>) registry.invoke("market.list", List.of(), invocation)).size());
+    }
+
+    @Test
     void rejectsMalformedIndexAndIncompletePackageIds() {
         FakeHost host = new FakeHost(new byte[]{1}, "0".repeat(64));
         host.index = "{\"apiVersion\":\"wrong\",\"packages\":[]}";
@@ -192,6 +211,7 @@ class MarketRuntimeFunctionsTest {
         private String index;
         private int downloads;
         private int installs;
+        private boolean sharedRelease;
 
         private FakeHost(byte[] packageBytes, String packageId) {
             this.packageBytes = packageBytes.clone();
@@ -233,6 +253,13 @@ class MarketRuntimeFunctionsTest {
             String coordinate = coordinates.getOrDefault(hash, "cilexec/editor/1.0.0");
             installedPackages.put(hash, coordinate);
             return Map.of("sha256", hash, "coordinate", coordinate, "hash", hash);
+        }
+        @Override public Map<String, Object> installShared(String sha256, String coordinate,
+                                                           long bytes) {
+            if (!sharedRelease || !sha256.equals(packageId) || bytes != packageBytes.length
+                    || !coordinate.equals("cilexec/editor/1.0.0")) return null;
+            installedPackages.put(sha256, coordinate);
+            return Map.of("sha256", sha256, "coordinate", coordinate, "hash", sha256);
         }
         @Override public List<Map<String, Object>> marketInstallations() {
             return installedPackages.entrySet().stream().map(entry -> {

@@ -161,20 +161,25 @@ public final class MarketRuntimeFunctions {
                     installExact(index, dependency.sha256(), visiting, invocation);
                 }
             }
-            downloadRecord(record, invocation);
-            Map<String, Object> installed = host.install(packagePath(packageId));
+            Map<String, Object> installed = host.installShared(record.sha256(),
+                    record.coordinate(), record.bytes());
+            boolean reused = installed != null;
+            if (!reused) {
+                downloadRecord(record, invocation);
+                installed = host.install(packagePath(packageId));
+            }
             if (!packageId.equals(installed.get("sha256"))
                     || !record.coordinate().equals(installed.get("coordinate"))) {
                 throw new FclRuntimeException(
                         "Downloaded package identity does not match the market index");
             }
-            host.registerCacheNode(packagePath(packageId), packageId);
+            if (!reused) host.registerCacheNode(packagePath(packageId), packageId);
             Receipt receipt = new Receipt(packageId, record.coordinate(), record.namespace(),
                     record.name(), record.version(), text(installed.get("hash"),
                     "installed package hash"));
             saveReceipt(receipt);
             return Map.of("ok", true, "package", record.asMap(),
-                    "installed", Map.copyOf(installed));
+                    "reused", reused, "installed", Map.copyOf(installed));
         } finally {
             visiting.remove(packageId);
         }
@@ -562,6 +567,8 @@ public final class MarketRuntimeFunctions {
         Object httpGet(String url, FclFunctionRegistry.Invocation invocation);
         Object download(String url, String path, FclFunctionRegistry.Invocation invocation);
         Map<String, Object> install(String path);
+        /** Returns null when this exact package is absent from the shared release store. */
+        Map<String, Object> installShared(String sha256, String coordinate, long bytes);
         List<Map<String, Object>> marketInstallations();
         void registerCacheNode(String path, String sha256);
     }

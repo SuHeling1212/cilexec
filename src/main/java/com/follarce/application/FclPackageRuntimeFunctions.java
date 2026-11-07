@@ -514,6 +514,36 @@ final class FclPackageRuntimeFunctions extends FclVfsRuntimeSupport {
             }
 
             @Override
+            public Map<String, Object> installShared(String sha256, String coordinate, long bytes) {
+                Authorization.require(transaction, process.ownerId(), Capability.PACKAGE_IMPORT);
+                Optional<PackageRelease> found = transaction.packages()
+                        .findReleaseByDatabaseFileHash(new ObjectHash(sha256));
+                if (found.isEmpty()) return null;
+                PackageRelease release = found.orElseThrow();
+                if (!release.coordinate().key().equals(coordinate)) return null;
+                StoredObject object = transaction.vfs().findObject(release.databaseObjectHash())
+                        .orElseThrow(() -> new FclRuntimeException(
+                                "Shared package database is missing"));
+                if (object.byteSize() != bytes || !ObjectHash.sha256(object.content())
+                        .equals(release.databaseFileHash())) {
+                    throw new FclRuntimeException("Shared package database failed verification");
+                }
+                byte[] databaseBytes = object.content().bytes();
+                PackageDescriptor descriptor = new SqlitePackageReader().inspect(databaseBytes);
+                com.follarce.package_manager.PackageCapabilityPolicy.inspect(
+                        databaseBytes, descriptor).requireUserCapabilities(
+                        transaction.auth().capabilities(process.ownerId()));
+                PackageDependencyPolicy.requireInstalled(transaction.packages(),
+                        descriptor.dependencyIndex());
+                transaction.packages().publishInstallation(UUID.randomUUID(), process.ownerId(),
+                        release.databaseFileHash(), "MARKET", installationClosure(release), now);
+                Map<String, Object> installed = new LinkedHashMap<>(packageMap(release));
+                installed.put("coordinate", release.coordinate().key());
+                installed.put("writeResult", "REUSED");
+                return Map.copyOf(installed);
+            }
+
+            @Override
             public List<Map<String, Object>> marketInstallations() {
                 return transaction.packages().findInstallations(process.ownerId()).stream()
                         .filter(installation -> installation.source().equals("MARKET"))

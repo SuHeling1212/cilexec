@@ -10,6 +10,8 @@ public final class AccountCapabilityProfiles {
             Capability.PROCESS_CONTROL_OWN,
             Capability.VFS_READ,
             Capability.VFS_WRITE,
+            Capability.PACKAGE_IMPORT,
+            Capability.PACKAGE_BIND,
             Capability.TERMINAL_ATTACH,
             Capability.AUDIT_READ);
     public static final Set<Capability> ADMIN;

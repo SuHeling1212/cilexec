@@ -191,6 +191,8 @@ public final class RuntimeBootstrap {
         @Override
         public void recover() {
             recovery.recover(requireBoot().bootId(), Instant.now());
+            new com.follarce.package_manager.BundledPackageService(runtimeTransactions,
+                    Clock.systemUTC()).ensureAllUsers();
             health.recovery(true);
         }
 

@@ -96,7 +96,7 @@
                         <goals><goal>enforce</goal></goals>
                         <configuration>
                             <rules>
-                                <requireJavaVersion><version>[21,27)</version></requireJavaVersion>
+                                <requireJavaVersion><version>[21,)</version></requireJavaVersion>
                                 <requireMavenVersion><version>[3.9,4)</version></requireMavenVersion>
                                 <requireReleaseDeps><onlyWhenRelease>true</onlyWhenRelease></requireReleaseDeps>
                             </rules>

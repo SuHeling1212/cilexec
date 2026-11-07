@@ -116,7 +116,7 @@ tells you explicitly to call `market.configure(...)`.
 | `market.search(text)` | Uses whitespace-separated AND terms. Each term prefix-searches package name, namespace, kind, `namespace/name`, tags, and summary/description words. A term of at least eight characters can prefix-match the package SHA-256; versions do not participate in search. |
 | `market.info(sha256)` | Returns one full package record, or `null` if absent. |
 | `market.download(sha256)` | Downloads in chunks and recomputes the full-file SHA-256. |
-| `market.install(sha256)` | Recursively installs exact-hash dependencies; identity is the SHA-256, so a different hash is a different package. |
+| `market.install(sha256)` | Recursively installs exact-hash dependencies. When an exact release is already registered by another user, it publishes this user's installation from the shared database object without downloading the `.db` again. |
 | `market.list()` | Lists installed package SHA-256s and their coordinates. |
 | `market.help()` | Returns function help. |
 | `market.run()` | Returns the client version and help without requiring a configured origin. |
@@ -143,6 +143,17 @@ logical file in 4 MiB units and rechecks the declared size and SHA-256. On insta
 Runtime additionally revalidates the SQLite structure, package-internal hashes, capability
 declaration, and the exact dependency graph. The market package limit is 64 MiB; the
 ordinary single-VFS-file limit remains 1 GiB.
+
+For an exact release already present in the Runtime's global package store, `market.install`
+verifies the shared bytes and publishes only the current user's installation and private data
+space. It returns `reused: true` and does not create a per-user download cache file. The index
+still comes from the configured market origin. A different SHA-256 remains a different release.
+
+The Runtime bundles `cilexec/snake/0.0.3` and `cilexec/editor/0.0.3`. Startup provisions
+these shared releases for every active existing user; registration and login provision them
+for new or returning users. Each user receives an independent installation ledger and
+private data space, while the package database bytes remain one shared object per hash.
+Ordinary terminal users receive `PACKAGE_IMPORT` and `PACKAGE_BIND` so they can run them.
 
 Downloaded `.db` files under `/market/packages/` are registered as managed artifacts in
 the database. After a successful uninstall, the client deletes them and reports the count

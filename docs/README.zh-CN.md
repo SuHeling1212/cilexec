@@ -64,7 +64,7 @@ reconstructed from the database. There is no `.proc` snapshot format and no
 ## Build
 
 ```bash
-# Core Runtime: Java 26 and Maven 3.9+
+# Core Runtime: Java 25 or newer and Maven 3.9+
 mvn clean test
 mvn clean verify
 

@@ -99,6 +99,7 @@ public final class TerminalAccessService implements TerminalAccess {
         clearPersistentLoginFailures(normalized);
         auditLoginSuccess(account.orElseThrow());
         ensureRoot(account.orElseThrow());
+        ensureBundledPackages(account.orElseThrow());
         return account;
     }
 
@@ -112,7 +113,10 @@ public final class TerminalAccessService implements TerminalAccess {
 
     @Override
     public UserAccount register(String username, char[] password) {
-        return auth.create(UsernamePolicy.normalize(username), password, USER_CAPABILITIES);
+        UserAccount account = auth.create(UsernamePolicy.normalize(username), password,
+                USER_CAPABILITIES);
+        ensureBundledPackages(account);
+        return account;
     }
 
     @Override
@@ -123,7 +127,10 @@ public final class TerminalAccessService implements TerminalAccess {
         if (!verifyAdministratorPassword(adminPassword)) {
             throw new IllegalArgumentException("Invalid administrator password");
         }
-        return auth.create(UsernamePolicy.normalize(username), password, ADMIN_CAPABILITIES);
+        UserAccount account = auth.create(UsernamePolicy.normalize(username), password,
+                ADMIN_CAPABILITIES);
+        ensureBundledPackages(account);
+        return account;
     }
 
     @Override
@@ -134,7 +141,17 @@ public final class TerminalAccessService implements TerminalAccess {
 
     @Override
     public UserAccount bootstrap(String username, char[] password) {
-        return auth.create(UsernamePolicy.normalize(username), password, ADMIN_CAPABILITIES);
+        UserAccount account = auth.create(UsernamePolicy.normalize(username), password,
+                ADMIN_CAPABILITIES);
+        ensureBundledPackages(account);
+        return account;
+    }
+
+    private void ensureBundledPackages(UserAccount account) {
+        if (userTransactions instanceof JdbcTransactionExecutor jdbc) {
+            new com.follarce.package_manager.BundledPackageService(jdbc, clock)
+                    .ensureUser(account.userId());
+        }
     }
 
     private boolean verifyAdministratorPassword(char[] password) {

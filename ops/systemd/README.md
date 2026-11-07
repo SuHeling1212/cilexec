@@ -1,6 +1,6 @@
 # Linux systemd Deployment
 
-These templates target a systemd host with Java 26, PostgreSQL 17, `psql`, and `runuser`.
+These templates target a systemd host with Java 25 or newer, PostgreSQL 17, `psql`, and `runuser`.
 Review paths and hardening directives against the local distribution before installation.
 
 1. Install `cilexec-app.jar` as `/opt/cilexec/cilexec-app.jar`, owned by `root:root` and

@@ -5,7 +5,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 ## Build & Run Commands
 
 ```bash
-# Core Runtime: requires Java 26 and Maven 3.9+
+# Core Runtime: requires Java 25 or newer and Maven 3.9+
 mvn compile
 
 # Unit tests (`*Test`; no external service required)
@@ -34,6 +34,10 @@ The standalone market server remains a separate Java 21 Maven project:
 After every file change, inspect the relevant user and developer documentation and update it
 when the behavior, configuration, interface, or workflow has changed. Include documentation
 updates in the same change and state the documentation check in the final report.
+
+不要有过强的防御性思维。 In this test-stage project, carry out work the user
+has authorized without repeatedly asking for confirmation; use ordinary judgment for local
+builds, tests, and disposable test data while protecting unrelated user data.
 
 ### Explicit Upgrade Authority
 
@@ -95,7 +99,7 @@ counter) is serialized to PostgreSQL rows after every committed slice.
 
 ### Threading Model
 
-Java 26 virtual threads are used throughout the core Runtime. The scheduler runs bounded worker pools
+Java virtual threads are used throughout the core Runtime. The scheduler runs bounded worker pools
 (defaults: 10 scheduler workers, 6 effect workers, for the whole server, not per user) that
 claim durable leases in PostgreSQL. Transaction-commit notifications (`PostgresWorkListener`)
 wake idle workers on queue, effect, timer, or lease changes. A dedicated stateless reconciliation
@@ -114,9 +118,10 @@ in the durable FIFO queue.
 - `SYSTEM_ADMIN` is the CilExec application superuser: it satisfies every capability and has an
   explicit forced-RLS policy over all user runtime data, but never receives PostgreSQL
   `BYPASSRLS`, cluster-superuser, or host OS privileges.
-- Ordinary terminal registrations receive only `PROCESS_CREATE`, `PROCESS_CONTROL_OWN`,
-  `VFS_READ`, `VFS_WRITE`, `TERMINAL_ATTACH`, and `AUDIT_READ`. Package, effect, host-mount,
-  cross-owner, and administrator capabilities require an explicit grant.
+- Ordinary terminal registrations receive `PROCESS_CREATE`, `PROCESS_CONTROL_OWN`,
+  `VFS_READ`, `VFS_WRITE`, `PACKAGE_IMPORT`, `PACKAGE_BIND`, `TERMINAL_ATTACH`, and
+  `AUDIT_READ`. Effect, host-mount, cross-owner, and administrator capabilities require
+  an explicit grant.
 - The frozen V001 baseline modules under `src/main/resources/db/baseline/` define roles, RLS
   policies, SECURITY DEFINER functions, and the active-effect quota index. Do not modify the
   applied baseline.

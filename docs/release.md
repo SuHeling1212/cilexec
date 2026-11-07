@@ -43,7 +43,7 @@ python3 tools/platform_jars.py
 `cilexec-0.0.5-macos.jar`, and their `SHA256SUMS`. The general JAR includes
 Linux x64/ARM64, Windows x64, and macOS x64/ARM64 PostgreSQL resources.
 The platform JARs retain only the matching native resources; they otherwise contain
-the same Runtime classes. All require Java 26. The separate market server remains
+the same Runtime classes. All require Java 25 or newer. The separate market server remains
 `cilexec-market-server.jar` in the full distribution.
 
 The flow cross-validates JARs, SQLite packages, the market catalog, release documents,

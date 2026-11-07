@@ -20,7 +20,7 @@ CilExec 0.0.5 提供基于 PostgreSQL 的可恢复 FCL Runtime。进程、续体
 | `cilexec-0.0.5-macos.jar` | macOS x86-64、Apple Silicon |
 | `cilexec-0.0.5-general.jar` | 包含上述所有平台资源 |
 
-四个 JAR 的 Runtime 代码相同，区别是内置 PostgreSQL 的平台资源。需要 Java 26。
+四个 JAR 的 Runtime 代码相同，区别是内置 PostgreSQL 的平台资源。需要 Java 25 或更新版本。
 在专用目录中运行：
 
 ```bash

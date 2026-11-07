@@ -23,7 +23,7 @@
 
 ### 独立 JAR（macOS / Linux）—— 唯一受支持的发行方式
 
-安装 Java 26 后，在实例应保存的目录中构建或放置 shaded `cilexec-app.jar`：
+安装 Java 25 或更新版本后，在实例应保存的目录中构建或放置 shaded `cilexec-app.jar`：
 
 ```bash
 mvn package
@@ -47,7 +47,7 @@ JAR 必须独占自己的数据目录：请从专用目录运行，不要在仓�
 
 ### 从源码运行
 
-从源码运行需要 JDK 26 与 Maven 3.9+。
+从源码运行需要 JDK 25 或更新版本与 Maven 3.9+。
 
 ```bash
 mvn package

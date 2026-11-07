@@ -1,11 +1,13 @@
 # distribution
 target/
+build/platform-jars/
 *.jar
 *.war
 *.class
 secrets/
 exports/
 *.db
+!src/main/resources/bundled-packages/*.db
 
 # IDE
 .idea/

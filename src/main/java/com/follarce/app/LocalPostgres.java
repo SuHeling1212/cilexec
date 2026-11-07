@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
@@ -52,18 +53,28 @@ final class LocalPostgres implements AutoCloseable {
             Map<String, String> passwords = new HashMap<>();
             for (String role : SERVICE_ROLES) passwords.put(role, randomPassword());
             passwords.put("postgres", randomPassword());
-            EmbeddedPostgres postgres = EmbeddedPostgres.builder()
+            Instant startupStarted = Instant.now();
+            EmbeddedPostgres postgres;
+            try {
+                postgres = EmbeddedPostgres.builder()
                     .setDataDirectory(directory.resolve("postgres"))
                     .setOverrideWorkingDirectory(directory.resolve("bin").toFile())
                     .setCleanDataDirectory(false)
                     .setRegisterShutdownHook(false)
                     .setPGStartupWait(Duration.ofSeconds(30))
+                    // Zonky constructs its own JDBC data sources with a hard-coded "localhost".
+                    // Route those private connections to IPv4 loopback without DNS lookup.
+                    .setConnectConfig("socketFactory", LocalPostgresSocketFactory.class.getName())
                     .setServerConfig("listen_addresses", "localhost")
                     .setServerConfig("unix_socket_directories", "")
                     .setServerConfig("fsync", "on")
                     .setServerConfig("synchronous_commit", "on")
                     .setDataDirectoryCustomizer(data -> writeHba(data.toPath(), true))
                     .start();
+            } catch (IOException | RuntimeException failure) {
+                stopPostmasterFromFailedStart(directory.resolve("postgres"), startupStarted, failure);
+                throw failure;
+            }
             try {
                 bootstrap(postgres, passwords, directory.resolve("postgres"));
                 LocalDatabaseCredentials.install(passwords);
@@ -152,6 +163,29 @@ final class LocalPostgres implements AutoCloseable {
         ProcessHandle process = ProcessHandle.of(pid).orElse(null);
         if (process != null && process.isAlive()) {
             throw new RunningServerException(pid);
+        }
+    }
+
+    private static void stopPostmasterFromFailedStart(Path dataDirectory, Instant started,
+                                                       Exception failure) {
+        try {
+            java.util.List<String> lines = Files.readAllLines(dataDirectory.resolve("postmaster.pid"));
+            if (lines.size() < 2) return;
+            long pid = Long.parseLong(lines.getFirst().trim());
+            Path recorded = Path.of(lines.get(1).trim()).toAbsolutePath().normalize();
+            if (!recorded.equals(dataDirectory.toAbsolutePath().normalize())) return;
+            ProcessHandle process = ProcessHandle.of(pid).orElse(null);
+            if (process == null || !process.isAlive()
+                    || process.info().startInstant().filter(time -> !time.isBefore(started.minusSeconds(2)))
+                    .isEmpty()) return;
+            process.destroy(); // PostgreSQL handles SIGTERM as an orderly shutdown.
+            process.onExit().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (IOException | RuntimeException | java.util.concurrent.ExecutionException
+                 | java.util.concurrent.TimeoutException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            failure.addSuppressed(interrupted);
         }
     }
 

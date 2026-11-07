@@ -11,7 +11,8 @@ java -jar /绝对路径/cilexec-app.jar
 如果 JAR 位于源码仓库的 `target/`，`mvn clean` 会保留同级的 `cilexec-data/`；
 仍建议把正式运行的 JAR 和数据目录放在独立位置并定期备份。
 
-需要 Java 26。通用 JAR 内含 PostgreSQL 17.6 的 Windows x64、Linux x64/ARM64
+需要 Java 25 或更新版本。内置 PostgreSQL 和 Runtime 的本地 JDBC 连接固定使用 IPv4 回环地址，
+无需解析 `localhost` 或 `127.0.0.1`。通用 JAR 内含 PostgreSQL 17.6 的 Windows x64、Linux x64/ARM64
 和 macOS ARM64（Apple 芯片）二进制；无需安装 PostgreSQL，也无需创建数据库密码文件。首次启动会在
 JAR 同级创建 `cilexec-data/`，解包本机架构的数据库程序到 `bin/`，把数据库集群
 存入 `postgres/`，把嵌入式数据库的工作目录设为 `epg/`，创建所需数据库角色，
@@ -20,11 +21,17 @@ JAR 同级创建 `cilexec-data/`，解包本机架构的数据库程序到 `bin/
 V004 及更旧目录或外部数据库仍会在任何写入前被拒绝；继续使用旧数据请保留旧版 JAR，0.0.5 需要全新的
 `cilexec-data/`（或全新数据库）。
 程序不会把运行数据写入当前工作目录。
+内置贪吃蛇 `cilexec/snake/0.0.3` 与编辑器 `cilexec/editor/0.0.3` 会为所有活跃用户安装；
+新用户注册或登录时也会补齐。两个包的数据库内容按 SHA-256 全局共用，每个用户保留独立的
+安装记录和包私有数据。
 
 数据库只监听本机回环地址，使用启动时生成的内存凭据。初始化数据库进程期间
 会短暂使用本机信任认证；角色和数据库配置完成后立即改成 SCRAM 认证。正常关闭
 （`:shutdown` 或 SIGTERM）会先停止 Runtime，再停止数据库进程。`fsync` 和同步提交
-均已开启。不要同时启动同一目录中的两个 JAR 实例；第二个实例会因数据库目录锁而失败。
+均已开启。若数据库在启动期间报错，程序会尝试停止本次刚启动的 PostgreSQL 进程。
+不要同时启动同一目录中的两个 JAR 实例；第二个实例会因数据库目录锁而失败。
+不同目录的 JAR 可以同时运行，但要分别设置 `CILEXEC_TERMINAL_PORT`（默认 8022）和
+`CILEXEC_HEALTH_PORT`（默认 8080），避免监听端口冲突。
 若 JAR 被强制杀死（如 `kill -9`），残留的 PostgreSQL 可能继续占用数据目录：新 JAR
 会在启动前读取 `postmaster.pid` 并明确报告该 PID，要求先用 `pg_ctl ... stop` 停止，
 不会自动结束它，也不会再等待 30 秒超时。

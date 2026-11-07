@@ -84,7 +84,8 @@ public record CilExecConfig(
     /** Configuration for the private PostgreSQL process started alongside the JAR. */
     public static CilExecConfig loadLocal(int port, boolean newDatabase) {
         Map<String, String> local = new HashMap<>(System.getenv());
-        local.put("CILEXEC_DATABASE_URL", "jdbc:postgresql://127.0.0.1:" + port + "/cilexec");
+        local.put("CILEXEC_DATABASE_URL", "jdbc:postgresql://127.0.0.1:" + port
+                + "/cilexec?socketFactory=com.follarce.app.LocalPostgresSocketFactory");
         local.put("CILEXEC_LOCAL_DATABASE", "true");
         local.put("CILEXEC_MIGRATE_ON_START", "true");
         local.put("CILEXEC_DATABASE_SSL_ROOT_CERTIFICATE_FILE", "");

@@ -1,6 +1,6 @@
 # CilExec Runtime architecture
 
-The supported 0.0.5 distribution is a Java 26 executable JAR. On macOS and Linux it
+The supported 0.0.5 distribution is a Java 25 or newer executable JAR. On macOS and Linux it
 starts its bundled PostgreSQL 17.6 database and stores all instance data in
 `cilexec-data/` beside the JAR. An externally managed PostgreSQL database is optional.
 The separate market server uses Java 21.
@@ -64,7 +64,7 @@ schemas, including sensitive values and runtime state. `SYSTEM_ADMIN` can create
 update, and delete rows subject to PostgreSQL constraints. Each successful operation
 and its value-free audit event commit in one transaction. An administrator may also
 change audit history. A real VFS `/.cilexec` node causes a conflict error. See
-[SYSTEM_PROJECTION_PLAN.md](../SYSTEM_PROJECTION_PLAN.md).
+[FCL function reference](fcl-function-reference.md#administrator-system-data-files-005).
 
 ## Version boundary
 
