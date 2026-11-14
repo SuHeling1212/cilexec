@@ -647,7 +647,7 @@ These functions only compute values; they have no durable entity receiver.
 | `math.log(x)` | Natural logarithm; `x` must be positive. |
 | `math.abs(x)` | Absolute value. |
 | `math.round/floor/ceil(x)` | Round, floor, ceiling. |
-| `math.pow(base, exponent)` | Power; non-finite results fail. |
+| `math.pow(base, exponent)` | Real power. Exact rational exponents permit negative bases for odd denominators and preserve perfect rational roots. Invalid real domains and non-finite results raise errors. |
 | `math.max(a,b)` / `math.min(a,b)` | Larger / smaller number. |
 | `math.pi()` / `math.e()` | Pi / Euler's number. |
 | `math.random()` / `math.random(lower, upper)` | Random float, or random integer in `[lower, upper)`. |

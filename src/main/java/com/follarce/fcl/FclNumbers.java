@@ -307,7 +307,51 @@ public final class FclNumbers {
             return power < 0 ? reduced(big(q(value)).pow(n), big(p(value)).pow(n))
                     : reduced(big(p(value)).pow(n), big(q(value)).pow(n));
         }
-        if (!approximate(exponent) && q(exponent) == 2) return pow(sqrt(value), p(exponent));
-        return finite(Math.pow(value.doubleValue(), exponent.doubleValue()));
+        if (compare(value, 0L) == 0 && compare(exponent, 0L) < 0)
+            throw new FclRuntimeException("Division by zero");
+        if (!approximate(exponent)) {
+            long numerator = p(exponent);
+            long degree = q(exponent);
+            boolean negativeBase = compare(value, 0L) < 0;
+            if (negativeBase && (degree & 1) == 0)
+                throw new FclRuntimeException("NumericDomain", "Negative base requires an odd root degree");
+            if (!approximate(value)) {
+                BigInteger rootNumerator = exactRoot(big(p(value)).abs(), degree);
+                BigInteger rootDenominator = exactRoot(big(q(value)), degree);
+                if (rootNumerator != null && rootDenominator != null) {
+                    if (negativeBase) rootNumerator = rootNumerator.negate();
+                    return pow(reduced(rootNumerator, rootDenominator), numerator);
+                }
+            }
+            double base = value.doubleValue();
+            double result = Math.pow(Math.abs(base), exponent.doubleValue());
+            if (Double.doubleToRawLongBits(base) < 0 && (degree & 1) != 0 && (numerator & 1) != 0)
+                result = -result;
+            return finite(result);
+        }
+        // Approximate exponents retain Math.pow semantics, without rational inference.
+        double result = Math.pow(value.doubleValue(), exponent.doubleValue());
+        if (Double.isNaN(result))
+            throw new FclRuntimeException("NumericDomain", "Power is undefined in the real numbers");
+        return finite(result);
+    }
+
+    /** Returns a nonnegative perfect root, or null. Input magnitudes have at most 64 bits. */
+    private static BigInteger exactRoot(BigInteger magnitude, long degree) {
+        if (degree == 1 || magnitude.compareTo(BigInteger.ONE) <= 0) return magnitude;
+        // For a magnitude <= 2^63, a nontrivial integer root has degree <= 63.
+        if (degree > 63) return null;
+        int n = (int) degree;
+        long low = 1;
+        long high = 1L << ((magnitude.bitLength() + n - 1) / n);
+        while (low <= high) {
+            long middle = low + (high - low) / 2;
+            // n <= 63 and the candidate has <= 33 bits. No exponent-sized allocation.
+            int comparison = big(middle).pow(n).compareTo(magnitude);
+            if (comparison == 0) return big(middle);
+            if (comparison < 0) low = middle + 1;
+            else high = middle - 1;
+        }
+        return null;
     }
 }

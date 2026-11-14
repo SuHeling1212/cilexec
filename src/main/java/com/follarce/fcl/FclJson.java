@@ -98,28 +98,59 @@ public final class FclJson {
             return result;
         }
         JsonObject object = element.getAsJsonObject();
-        if (object.size() == 1 && object.has(NUMBER)) {
+        if (object.has(NUMBER)) {
+            if (object.size() != 1 || !object.get(NUMBER).isJsonArray())
+                throw new FclRuntimeException("Invalid JSON number encoding");
             JsonArray parts = object.getAsJsonArray(NUMBER);
-            String kind = parts.get(0).getAsString();
+            if (parts.isEmpty()) throw new FclRuntimeException("Invalid JSON number encoding");
+            String kind = encodedString(parts.get(0));
             if (kind.equals("rational") && parts.size() == 3) {
-                return FclNumbers.exact(Long.parseLong(parts.get(1).getAsString()),
-                        Long.parseLong(parts.get(2).getAsString()));
+                long numerator = encodedLong(parts.get(1));
+                long denominator = encodedLong(parts.get(2));
+                if (denominator <= 0) throw new FclRuntimeException("JSON rational denominator must be positive");
+                Number number = FclNumbers.exact(numerator, denominator);
+                boolean canonical = number instanceof FclNumbers.Exact fraction
+                        ? fraction.numerator() == numerator && fraction.denominator() == denominator
+                        : denominator == 1;
+                if (!canonical) throw new FclRuntimeException("JSON rational must be reduced to lowest terms");
+                return number;
             }
             if (kind.equals("approximate") && parts.size() == 2) {
-                return FclNumbers.finite(Double.parseDouble(parts.get(1).getAsString()));
+                String encoded = encodedString(parts.get(1));
+                double number = FclNumbers.finite(Double.parseDouble(encoded));
+                if (!Double.toHexString(number).equals(encoded))
+                    throw new FclRuntimeException("JSON approximate must use canonical hexadecimal encoding");
+                return number;
             }
             throw new FclRuntimeException("Invalid JSON number encoding");
         }
         Map<Object, Object> result = new LinkedHashMap<>();
-        if (object.size() == 1 && object.has(MAP)) {
+        if (object.has(MAP)) {
+            if (object.size() != 1 || !object.get(MAP).isJsonArray())
+                throw new FclRuntimeException("Invalid JSON map encoding");
             for (JsonElement entry : object.getAsJsonArray(MAP)) {
+                if (!entry.isJsonArray()) throw new FclRuntimeException("Invalid JSON map entry");
                 JsonArray pair = entry.getAsJsonArray();
                 if (pair.size() != 2) throw new FclRuntimeException("Invalid JSON map encoding");
-                result.put(decode(pair.get(0)), decode(pair.get(1)));
+                result.put(FclValues.normalizeKey(decode(pair.get(0))), decode(pair.get(1)));
             }
         } else {
             object.entrySet().forEach(entry -> result.put(entry.getKey(), decode(entry.getValue())));
         }
         return result;
+    }
+
+    private static String encodedString(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+            throw new FclRuntimeException("JSON number encoding requires strings");
+        return value.getAsString();
+    }
+
+    private static long encodedLong(JsonElement value) {
+        String text = encodedString(value);
+        long number = Long.parseLong(text);
+        if (!Long.toString(number).equals(text))
+            throw new FclRuntimeException("JSON rational requires canonical decimal integers");
+        return number;
     }
 }

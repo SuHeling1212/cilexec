@@ -578,7 +578,7 @@ terminal.find("<terminal-session-uuid>").remove()
 | `math.log(x)` | 自然对数；`x` 必须为正。 |
 | `math.abs(x)` | 绝对值。 |
 | `math.round/floor/ceil(x)` | 四舍五入/向下/向上取整。 |
-| `math.pow(base, exponent)` | 幂；结果非有限时报错。 |
+| `math.pow(base, exponent)` | 实数幂。精确有理数指数的分母为奇数时允许负底数，精确根尽量保持精确值。无效实数定义域及非有限结果报错。 |
 | `math.max(a,b)` / `math.min(a,b)` | 较大/较小值。 |
 | `math.pi()` / `math.e()` | 圆周率 / 自然常数。 |
 | `math.random()` / `math.random(lower, upper)` | 随机浮点数，或 `[lower, upper)` 内随机整数。 |

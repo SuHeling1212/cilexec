@@ -429,7 +429,7 @@ public final class FclContinuationCodec {
                 Map<Object, Object> result = new LinkedHashMap<>();
                 for (Object item : list(value.get("value"), "map value")) {
                     Map<String, ?> entry = map(item, "map entry");
-                    result.put(decodeValue(entry.get("key")),
+                    result.put(FclValues.normalizeKey(decodeValue(entry.get("key"))),
                             decodeValue(entry.get("value")));
                 }
                 yield result;
