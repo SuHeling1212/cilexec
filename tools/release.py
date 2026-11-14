@@ -213,12 +213,6 @@ def package_sources() -> list[Path]:
 
 
 def build_packages(staging: Path) -> dict[str, Any]:
-    sys.path.insert(0, str(ROOT))
-    try:
-        from tools.PackageBuild import build as build_package
-    finally:
-        sys.path.pop(0)
-
     catalog: dict[str, Any] = {}
     built_coordinates: set[str] = set()
     for source in package_sources():
@@ -231,8 +225,12 @@ def build_packages(staging: Path) -> dict[str, Any]:
         namespace, name, version = coordinate.split("/", 2)
         output = staging / "repository" / "packages" / namespace / name / version / f"{name}.db"
         output.parent.mkdir(parents=True, exist_ok=True)
-        actual_coordinate, digest = build_package(source, output)
-        if actual_coordinate != coordinate or sha256(output) != digest:
+        command(["java", "--enable-native-access=ALL-UNNAMED", "-jar",
+                 str(RUNTIME_JAR), "package", "build",
+                 str(source), str(output)])
+        actual_coordinate = package_coordinate(output)
+        digest = sha256(output)
+        if actual_coordinate != coordinate:
             fail(f"Package builder returned inconsistent identity: {coordinate}")
         output.chmod(0o644)
         catalog[coordinate] = market_metadata(source / "market.json")
@@ -521,7 +519,7 @@ def package_coordinate(path: Path) -> str:
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version != 2:
+        if version != 3:
             fail(f"Unsupported package format {version}: {path}")
         metadata = dict(connection.execute(
             "SELECT metadata_key, metadata_value FROM package_metadata"

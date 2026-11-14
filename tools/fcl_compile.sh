@@ -5,4 +5,4 @@ set -euo pipefail
 # Usage: ./tools/fcl_compile.sh <source.fcl> [<output.fclb>]
 
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
-exec java -jar "$project_dir/dist/cilexec-app.jar" compile "$@"
+exec java -jar "$project_dir/target/cilexec-app.jar" compile "$@"

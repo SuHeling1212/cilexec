@@ -78,6 +78,7 @@ public final class FclProgramCodec {
     private static final byte BOOLEAN = 4;
     private static final byte CHARACTER = 5;
     private static final byte BIG_INTEGER = 6;
+    private static final byte RATIONAL = 7;
 
     public FclProgramCodec() { }
 
@@ -456,13 +457,16 @@ public final class FclProgramCodec {
     }
 
     private static void writeLiteral(DataOutputStream output, Object value) throws IOException {
+        if (value instanceof Number number) value = FclNumbers.checked(number);
         if (value == null) { output.writeByte(NULL); return; }
         if (value instanceof String text) { output.writeByte(STRING); writeString(output, text); return; }
+        if (value instanceof FclNumbers.Exact number) {
+            output.writeByte(RATIONAL); output.writeLong(number.numerator()); output.writeLong(number.denominator()); return;
+        }
         if (value instanceof Long number) { output.writeByte(LONG); output.writeLong(number); return; }
         if (value instanceof Double number) { output.writeByte(DOUBLE); output.writeDouble(number); return; }
         if (value instanceof Boolean flag) { output.writeByte(BOOLEAN); output.writeBoolean(flag); return; }
         if (value instanceof Character character) { output.writeByte(CHARACTER); output.writeChar(character); return; }
-        if (value instanceof BigInteger number) { output.writeByte(BIG_INTEGER); writeString(output, number.toString()); return; }
         throw new IllegalArgumentException("Unsupported FCL literal type: " + value.getClass().getName());
     }
 
@@ -471,10 +475,11 @@ public final class FclProgramCodec {
             case NULL -> null;
             case STRING -> readString(input);
             case LONG -> input.readLong();
-            case DOUBLE -> input.readDouble();
+            case DOUBLE -> FclNumbers.finite(input.readDouble());
+            case RATIONAL -> FclNumbers.exact(input.readLong(), input.readLong());
             case BOOLEAN -> input.readBoolean();
             case CHARACTER -> input.readChar();
-            case BIG_INTEGER -> new BigInteger(readString(input));
+            case BIG_INTEGER -> FclNumbers.checked(new BigInteger(readString(input)));
             default -> throw new IllegalArgumentException("Unknown FCLB literal type");
         };
     }

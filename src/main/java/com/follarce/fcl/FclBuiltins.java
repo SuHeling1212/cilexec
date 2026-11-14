@@ -1,11 +1,6 @@
 package com.follarce.fcl;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonPrimitive;
-import com.google.gson.JsonSyntaxException;
 
-import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -23,7 +18,7 @@ public final class FclBuiltins {
     public static FclFunctionRegistry pureRegistry() {
         FclFunctionRegistry registry = new FclFunctionRegistry();
         registerMath(registry);
-        registerUtil(registry, new Gson());
+        registerUtil(registry);
         registerArray(registry);
         registerText(registry);
         registerPath(registry);
@@ -32,63 +27,40 @@ public final class FclBuiltins {
     }
 
     private static void registerMath(FclFunctionRegistry registry) {
-        registry.register("math", "sin", args -> Math.sin(number(args, 0, 1, "sin")))
-                .register("math", "cos", args -> Math.cos(number(args, 0, 1, "cos")))
-                .register("math", "tan", args -> Math.tan(number(args, 0, 1, "tan")))
-                .register("math", "sqrt", args -> {
-                    double value = number(args, 0, 1, "sqrt");
-                    if (value < 0) throw new FclRuntimeException("sqrt requires a non-negative number");
-                    return Math.sqrt(value);
-                })
+        registry.register("math", "sin", args -> FclNumbers.finite(Math.sin(number(args, 0, 1, "sin"))))
+                .register("math", "cos", args -> FclNumbers.finite(Math.cos(number(args, 0, 1, "cos"))))
+                .register("math", "tan", args -> FclNumbers.finite(Math.tan(number(args, 0, 1, "tan"))))
+                .register("math", "sqrt", args -> FclNumbers.sqrt(numericArgument(args, 0, 1, "sqrt")))
                 .register("math", "log", args -> {
-                    double value = number(args, 0, 1, "log");
-                    if (value <= 0) throw new FclRuntimeException("log requires a positive number");
-                    return Math.log(value);
+                    Number value = numericArgument(args, 0, 1, "log");
+                    if (FclNumbers.compare(value, 0L) <= 0) throw new FclRuntimeException("log requires a positive number");
+                    if (!FclNumbers.approximate(value) && FclNumbers.compare(value, 1L) == 0) return 0L;
+                    return FclNumbers.finite(Math.log(value.doubleValue()));
                 })
                 .register("math", "abs", args -> {
                     Number value = numericArgument(args, 0, 1, "abs");
-                    if (value instanceof Byte || value instanceof Short
-                            || value instanceof Integer || value instanceof Long) {
-                        if (value.longValue() == Long.MIN_VALUE) {
-                            throw new FclRuntimeException("abs result exceeds the integer range");
-                        }
-                        return Math.abs(value.longValue());
-                    }
-                    return Math.abs(value.doubleValue());
+                    return FclNumbers.compare(value, 0L) < 0 ? FclNumbers.negate(value) : value;
                 })
-                .register("math", "round", args -> Math.round(number(args, 0, 1, "round")))
-                .register("math", "floor", args -> Math.floor(number(args, 0, 1, "floor")))
-                .register("math", "ceil", args -> Math.ceil(number(args, 0, 1, "ceil")))
-                .register("math", "pow", args -> {
-                    arity(args, 2, "pow");
-                    double power = Math.pow(numberAt(args, 0, "pow"), numberAt(args, 1, "pow"));
-                    if (!Double.isFinite(power)) {
-                        throw new FclRuntimeException("math.pow produced a non-finite result");
-                    }
-                    return power;
-                })
+                .register("math", "round", args -> FclNumbers.round(numericArgument(args, 0, 1, "round"), "round"))
+                .register("math", "floor", args -> FclNumbers.round(numericArgument(args, 0, 1, "floor"), "floor"))
+                .register("math", "ceil", args -> FclNumbers.round(numericArgument(args, 0, 1, "ceil"), "ceil"))
+                .register("math", "pow", args -> FclNumbers.pow(numericArgument(args, 0, 2, "pow"), numericArgument(args, 1, 2, "pow")))
                 .register("math", "max", args -> {
-                    arity(args, 2, "max");
-                    return Math.max(numberAt(args, 0, "max"), numberAt(args, 1, "max"));
+                    Number a = numericArgument(args, 0, 2, "max"), b = numericArgument(args, 1, 2, "max");
+                    return FclNumbers.compare(a, b) >= 0 ? a : b;
                 })
                 .register("math", "min", args -> {
-                    arity(args, 2, "min");
-                    return Math.min(numberAt(args, 0, "min"), numberAt(args, 1, "min"));
+                    Number a = numericArgument(args, 0, 2, "min"), b = numericArgument(args, 1, 2, "min");
+                    return FclNumbers.compare(a, b) <= 0 ? a : b;
                 })
-                .register("math", "pi", args -> {
-                    arity(args, 0, "pi");
-                    return Math.PI;
-                })
-                .register("math", "e", args -> {
-                    arity(args, 0, "e");
-                    return Math.E;
-                });
+                .register("math", "pi", args -> { arity(args, 0, "pi"); return Math.PI; })
+                .register("math", "e", args -> { arity(args, 0, "e"); return Math.E; });
     }
 
-    private static void registerUtil(FclFunctionRegistry registry, Gson gson) {
+    private static void registerUtil(FclFunctionRegistry registry) {
         registry.register("util", "toJson", args -> {
                     arity(args, 1, "toJson");
-                    return gson.toJson(args.getFirst());
+                    return FclJson.toJson(args.getFirst());
                 })
                 .register("util", "fromJson", args -> {
                     arity(args, 1, "fromJson");
@@ -97,11 +69,7 @@ public final class FclBuiltins {
                         throw new FclRuntimeException("fromJson requires a string");
                     }
                     requireTextSize(text.length(), "fromJson input");
-                    try {
-                        return convertJsonElement(gson.fromJson(text, JsonElement.class));
-                    } catch (JsonSyntaxException failure) {
-                        throw new FclRuntimeException("Invalid JSON: " + failure.getMessage(), failure);
-                    }
+                    return FclJson.fromJson(text);
                 })
                 .register("util", "typeOf", args -> {
                     arity(args, 1, "typeOf");
@@ -574,40 +542,6 @@ public final class FclBuiltins {
         return joined.isEmpty() ? "." : joined;
     }
 
-    private static Object convertJsonElement(JsonElement element) {
-        if (element.isJsonNull()) return null;
-        if (element.isJsonArray()) {
-            List<Object> result = new ArrayList<>();
-            element.getAsJsonArray().forEach(item -> result.add(convertJsonElement(item)));
-            return result;
-        }
-        if (element.isJsonObject()) {
-            Map<String, Object> result = new LinkedHashMap<>();
-            element.getAsJsonObject().entrySet().forEach(entry ->
-                    result.put(entry.getKey(), convertJsonElement(entry.getValue())));
-            return result;
-        }
-        JsonPrimitive primitive = element.getAsJsonPrimitive();
-        if (primitive.isBoolean()) return primitive.getAsBoolean();
-        if (primitive.isString()) return primitive.getAsString();
-        if (primitive.isNumber()) {
-            BigDecimal value = primitive.getAsBigDecimal();
-            if (isIntegerToken(primitive.getAsString())) {
-                try {
-                    return value.longValueExact();
-                } catch (ArithmeticException overflow) {
-                    return value.toBigIntegerExact();
-                }
-            }
-            return value.doubleValue();
-        }
-        throw new JsonSyntaxException("Unsupported JSON value");
-    }
-
-    private static boolean isIntegerToken(String token) {
-        return token.indexOf('.') < 0 && token.indexOf('e') < 0 && token.indexOf('E') < 0;
-    }
-
     private static Number numericArgument(List<Object> args, int index, int count,
                                           String function) {
         arity(args, count, function);
@@ -620,14 +554,6 @@ public final class FclBuiltins {
 
     private static double number(List<Object> args, int index, int count, String function) {
         return numericArgument(args, index, count, function).doubleValue();
-    }
-
-    private static double numberAt(List<Object> args, int index, String function) {
-        Object value = args.get(index);
-        if (!(value instanceof Number number)) {
-            throw new FclRuntimeException(function + " requires numeric arguments");
-        }
-        return number.doubleValue();
     }
 
     private static String stringAt(List<Object> args, int index, String function) {
@@ -647,11 +573,8 @@ public final class FclBuiltins {
     }
 
     private static long integral(Object value, String description) {
-        if (!(value instanceof Number number)
-                || number.doubleValue() != number.longValue()) {
-            throw new FclRuntimeException(description + " requires an integer");
-        }
-        return number.longValue();
+        if (!(value instanceof Number number)) throw new FclRuntimeException(description + " requires an integer");
+        return FclNumbers.integer(number);
     }
 
     private static long replacedLength(String value, String target, String replacement) {

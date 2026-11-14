@@ -40,32 +40,11 @@ public final class BuiltinEffectHandlers {
         if (!(value instanceof Number number)) {
             throw new IllegalArgumentException(field + " must be an integer");
         }
-        if (number instanceof Long || number instanceof Integer || number instanceof Short
-                || number instanceof Byte) {
-            return number.longValue();
+        try {
+            return com.follarce.fcl.FclNumbers.integer(number);
+        } catch (com.follarce.fcl.FclRuntimeException invalid) {
+            throw new IllegalArgumentException(field + " must be an integer in long range", invalid);
         }
-        if (number instanceof java.math.BigInteger bigInteger) {
-            try {
-                return bigInteger.longValueExact();
-            } catch (ArithmeticException overflow) {
-                throw new IllegalArgumentException(field + " must be an integer in long range");
-            }
-        }
-        if (number instanceof java.math.BigDecimal decimal) {
-            try {
-                return decimal.longValueExact();
-            } catch (ArithmeticException invalid) {
-                throw new IllegalArgumentException(field + " must be an integer in long range");
-            }
-        }
-        double asDouble = number.doubleValue();
-        // (double) Long.MAX_VALUE rounds up to 2^63, so "> Long.MAX_VALUE" would let 2^63
-        // through and saturate it to Long.MAX_VALUE; 2^63 is not representable as a long.
-        if (!Double.isFinite(asDouble) || asDouble != Math.rint(asDouble)
-                || asDouble < -0x1p63 || asDouble >= 0x1p63) {
-            throw new IllegalArgumentException(field + " must be an integer in long range");
-        }
-        return (long) asDouble;
     }
 
     public static List<EffectHandler> defaults() {

@@ -144,24 +144,21 @@ public final class FclCompiler {
                 return;
             }
             while (digit(peek())) advance();
-            boolean decimal = false;
             if (peek() == '.' && digit(peekNext())) {
-                decimal = true;
                 advance();
                 while (digit(peek())) advance();
             }
             String text = source.substring(start, current);
+            if (text.length() > 4096) error("Number literal exceeds resource limit");
             try {
-                if (decimal) {
-                    double value = Double.parseDouble(text);
-                    // parseDouble saturates overflowing literals to Infinity, which later
-                    // fails when the continuation is serialized to JSON. Reject the literal
-                    // at compile time instead of accepting a value that cannot round-trip.
-                    if (!Double.isFinite(value)) error("Numeric literal is not finite: '" + text + "'");
-                    add(Type.NUMBER, value);
+                if (new java.math.BigDecimal(text).compareTo(new java.math.BigDecimal("9223372036854775808")) == 0) {
+                    // Only unary minus may consume this magnitude, producing Long.MIN_VALUE.
+                    add(Type.NUMBER, java.math.BigInteger.ONE.shiftLeft(63));
                 } else {
-                    add(Type.NUMBER, Long.parseLong(text));
+                    add(Type.NUMBER, FclNumbers.decimal(text));
                 }
+            } catch (FclRuntimeException failure) {
+                error("Number literal out of range: " + failure.getMessage());
             } catch (NumberFormatException failure) {
                 error("Invalid number '" + text + "'");
             }
@@ -499,7 +496,7 @@ public final class FclCompiler {
             }
             if (depth != 0) return null;
             List<Token> body = tokens.subList(current, end);
-            StringBuilder structure = new StringBuilder("fcl-function-body-v2/")
+            StringBuilder structure = new StringBuilder("fcl-function-body-v3-rational/")
                     .append(parameters.size()).append('/');
             Map<String, String> canonical = new LinkedHashMap<>();
             for (int index = 0; index < body.size(); index++) {
@@ -1043,8 +1040,16 @@ public final class FclCompiler {
             }
             FclExpression expression = postfix();
             for (int index = operators.size() - 1; index >= 0; index--) {
-                expression = new FclExpression.Unary(nextId(), operators.get(index), expression);
+                if (expression instanceof FclExpression.Literal literal
+                        && literal.value() instanceof java.math.BigInteger) {
+                    if (!operators.get(index).equals("-")) fail(peek(), "Number literal out of range");
+                    expression = new FclExpression.Literal(nextId(), Long.MIN_VALUE);
+                } else {
+                    expression = new FclExpression.Unary(nextId(), operators.get(index), expression);
+                }
             }
+            if (expression instanceof FclExpression.Literal literal
+                    && literal.value() instanceof java.math.BigInteger) fail(peek(), "Number literal out of range");
             return expression;
         }
 

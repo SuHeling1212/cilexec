@@ -4,9 +4,7 @@ import contextlib
 import io
 import json
 import sqlite3
-import sys
 import tempfile
-import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -144,22 +142,22 @@ class PackageBuildTest(unittest.TestCase):
             (source / "market.json").write_text(
                 json.dumps({"summary": "Current editor"}), encoding="utf-8")
 
-            package_builder = types.ModuleType("tools.PackageBuild")
-
-            def build_package(_source: Path, output: Path) -> tuple[str, str]:
+            def build_package(arguments: list[str]) -> None:
+                self.assertEqual(arguments[:6], ["java", "--enable-native-access=ALL-UNNAMED",
+                                                 "-jar", str(release.RUNTIME_JAR),
+                                                 "package", "build"])
+                output = Path(arguments[7])
                 with sqlite3.connect(output) as connection:
-                    connection.execute("PRAGMA user_version = 2")
+                    connection.execute("PRAGMA user_version = 3")
                     connection.execute(
                         "CREATE TABLE package_metadata(metadata_key TEXT, metadata_value TEXT)")
                     connection.executemany(
                         "INSERT INTO package_metadata VALUES (?, ?)",
                         (("namespace", "example"), ("name", "editor"), ("version", "2.0")),
                     )
-                return "example/editor/2.0", release.sha256(output)
-
-            package_builder.build = build_package
+                return None
             with patch.object(release, "DIST", distribution), \
-                    patch.dict(sys.modules, {"tools.PackageBuild": package_builder}):
+                    patch.object(release, "command", side_effect=build_package):
                 catalog = release.build_packages(staging)
 
             self.assertEqual(catalog, {"example/editor/2.0": {"summary": "Current editor"}})

@@ -6,9 +6,6 @@ import com.follarce.domain.program.Program;
 import com.follarce.fcl.FclContinuation;
 import com.follarce.fcl.FclContinuationCodec;
 import com.follarce.fcl.FclProgramCodec;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -196,7 +193,7 @@ final class FclPersistenceBridge {
 
     private Object decodeInboxValue(Continuation.PersistedValue value) {
         return switch (value.type()) {
-            case "null", "bool", "long", "double", "string", "array", "map" ->
+            case "null", "bool", "long", "double", "rational", "bigint", "string", "array", "map" ->
                     codec.valueFromJson(value.canonicalPayload());
             case "json", "application/json" ->
                     decodeDocument(value.canonicalPayload());
@@ -206,39 +203,9 @@ final class FclPersistenceBridge {
         };
     }
 
-    /**
-     * Decodes a raw JSON document losslessly like the typed codec: integral numbers
-     * become Long, everything else becomes Double, so large integers survive.
-     */
+    /** Decodes raw effect and inbox JSON using the unified numeric rules. */
     private Object decodeDocument(String json) {
-        return convert(JsonParser.parseString(json));
-    }
-
-    private static Object convert(JsonElement element) {
-        if (element.isJsonNull()) return null;
-        if (element.isJsonPrimitive()) return convertPrimitive(element.getAsJsonPrimitive());
-        if (element.isJsonArray()) {
-            List<Object> values = new ArrayList<>();
-            element.getAsJsonArray().forEach(item -> values.add(convert(item)));
-            return values;
-        }
-        Map<String, Object> values = new LinkedHashMap<>();
-        element.getAsJsonObject().entrySet().forEach(entry ->
-                values.put(entry.getKey(), convert(entry.getValue())));
-        return values;
-    }
-
-    private static Object convertPrimitive(JsonPrimitive primitive) {
-        if (primitive.isBoolean()) return primitive.getAsBoolean();
-        if (primitive.isString()) return primitive.getAsString();
-        if (primitive.isNumber()) {
-            try {
-                return primitive.getAsBigDecimal().longValueExact();
-            } catch (ArithmeticException nonIntegralOrOverflow) {
-                return primitive.getAsDouble();
-            }
-        }
-        return primitive.getAsString();
+        return com.follarce.fcl.FclJson.fromJson(json);
     }
 
     private void restoreAuthoritativeScopes(Continuation persisted,

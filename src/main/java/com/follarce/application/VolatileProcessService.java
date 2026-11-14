@@ -88,8 +88,8 @@ final class VolatileProcessService implements AutoCloseable {
     }
 
     private static long index(Object value) {
-        if (value instanceof Number number && number.doubleValue() == number.longValue()) {
-            return number.longValue();
+        if (value instanceof Number number) {
+            return com.follarce.fcl.FclNumbers.integer(number);
         }
         throw new FclRuntimeException("process.arg index must be an integer");
     }

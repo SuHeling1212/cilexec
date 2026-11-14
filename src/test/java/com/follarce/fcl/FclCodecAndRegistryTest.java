@@ -139,7 +139,7 @@ class FclCodecAndRegistryTest {
     }
 
     @Test
-    void roundTripsCharactersAndBigIntegersAsDistinctCodecTypes() {
+    void roundTripsCharactersAndRejectsUnboundedLegacyIntegers() {
         FclContinuationCodec codec = new FclContinuationCodec();
         assertEquals("char", codec.valueType('b'));
         String charJson = codec.valueToJson('b');
@@ -149,10 +149,10 @@ class FclCodecAndRegistryTest {
                 "a persisted character must decode back to Character, not String");
 
         java.math.BigInteger large = new java.math.BigInteger("12345678901234567890");
-        assertEquals("bigint", codec.valueType(large));
-        String bigJson = codec.valueToJson(large);
-        assertEquals(large, codec.valueFromJson(bigJson));
-        assertEquals(bigJson, codec.valueToJson(codec.valueFromJson(bigJson)));
+        assertThrows(FclRuntimeException.class, () -> codec.valueToJson(large));
+        assertThrows(FclRuntimeException.class, () -> codec.valueFromJson(
+                "{\"type\":\"bigint\",\"value\":\"12345678901234567890\"}"));
+        assertEquals(7L, codec.valueFromJson("{\"type\":\"bigint\",\"value\":\"7\"}"));
     }
 
     @Test
@@ -272,7 +272,7 @@ class FclCodecAndRegistryTest {
                 () -> ambiguous.invoke("echo", List.of()));
         assertEquals("a", ambiguous.invoke("alpha.echo", List.of()));
 
-        assertEquals(3.0d, second.invoke("sqrt", List.of(9L)));
+        assertEquals(3L, second.invoke("sqrt", List.of(9L)));
         assertEquals("/a/c", second.invoke("path.normalize", List.of("/a/b/../c")));
         assertEquals("bc", second.invoke("text.slice", List.of("abcd", 1L, 3L)));
         assertEquals(List.of("a", "", "b"),

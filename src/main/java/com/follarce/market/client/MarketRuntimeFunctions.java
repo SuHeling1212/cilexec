@@ -460,45 +460,8 @@ public final class MarketRuntimeFunctions {
     }
 
     private static long integer(Object value, String field) {
-        if (!(value instanceof Number number)) {
-            throw new FclRuntimeException(field + " must be an integer");
-        }
-        if (number instanceof Long || number instanceof Integer || number instanceof Short
-                || number instanceof Byte) {
-            return number.longValue();
-        }
-        if (number instanceof java.math.BigInteger bigInteger) {
-            try {
-                return bigInteger.longValueExact();
-            } catch (ArithmeticException outOfRange) {
-                throw new FclRuntimeException(field + " must be an integer");
-            }
-        }
-        if (number instanceof java.math.BigDecimal decimal) {
-            try {
-                return decimal.toBigIntegerExact().longValueExact();
-            } catch (ArithmeticException notIntegral) {
-                throw new FclRuntimeException(field + " must be an integer");
-            }
-        }
-        if (number instanceof Double || number instanceof Float) {
-            double decimal = number.doubleValue();
-            if (!Double.isFinite(decimal) || decimal != Math.rint(decimal)) {
-                throw new FclRuntimeException(field + " must be an integer");
-            }
-            try {
-                return java.math.BigDecimal.valueOf(decimal).toBigIntegerExact()
-                        .longValueExact();
-            } catch (ArithmeticException outOfRange) {
-                throw new FclRuntimeException(field + " must be an integer");
-            }
-        }
-        double decimal = number.doubleValue();
-        if (!Double.isFinite(decimal) || decimal != Math.rint(decimal)
-                || decimal < (double) Long.MIN_VALUE || decimal >= 9.223372036854776E18) {
-            throw new FclRuntimeException(field + " must be an integer");
-        }
-        return number.longValue();
+        if (value instanceof Number number) return com.follarce.fcl.FclNumbers.integer(number);
+        throw new FclRuntimeException(field + " must be an integer");
     }
 
     private static String text(Object value, String field) {

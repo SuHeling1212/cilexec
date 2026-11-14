@@ -169,7 +169,7 @@ class FclRuntimeTest {
         assertEquals(List.of(1L, 5L, 3L), continuation.scope().get("items"));
         assertEquals(Map.of("answer", 5L, "ok", true),
                 continuation.scope().get("record"));
-        assertEquals(28.0d, continuation.scope().get("score"));
+        assertEquals(28L, continuation.scope().get("score"));
     }
 
     @Test

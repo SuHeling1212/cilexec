@@ -23,7 +23,8 @@ import java.util.function.Supplier;
 
 /** Persists immutable FCL programs, compiling only when their source identity is new. */
 public final class ProgramService {
-    public static final String LANGUAGE_VERSION = "fcl-" + ReleaseVersion.current();
+    private static final String LEGACY_LANGUAGE_VERSION = "fcl-" + ReleaseVersion.current();
+    public static final String LANGUAGE_VERSION = LEGACY_LANGUAGE_VERSION + "+numbers.1";
 
     public static final String SOURCE_MEDIA_TYPE = "text/x-fcl; charset=utf-8";
     public static final String COMPILED_MEDIA_TYPE =
@@ -58,13 +59,11 @@ public final class ProgramService {
         return create(ownerId, source, "/");
     }
 
-    /**
-     * 0.0.5 replaces the entity-function API with receiver objects and changes the accepted
-     * program format. Packages written for the removed API cannot execute, so compatibility is
-     * strict equality: only packages compiled for the current source language may be linked.
-     */
+    /** Accepts the bounded-number revision and legacy bytecode within this release. */
     public static boolean compatiblePackageLanguage(String packageLanguage, String programLanguage) {
-        return packageLanguage.equals(programLanguage);
+        if (packageLanguage.equals(programLanguage)) return true;
+        return (packageLanguage.equals(LEGACY_LANGUAGE_VERSION) || packageLanguage.equals(LANGUAGE_VERSION))
+                && (programLanguage.equals(LEGACY_LANGUAGE_VERSION) || programLanguage.equals(LANGUAGE_VERSION));
     }
 
     public Program create(UUID ownerId, String source, String workingDirectory) {

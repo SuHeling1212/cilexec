@@ -434,31 +434,7 @@ abstract class FclRuntimeFunctionSupport {
     }
 
     protected static long integer(Object value, String field) {
-        if (value instanceof Long || value instanceof Integer || value instanceof Short
-                || value instanceof Byte) {
-            return ((Number) value).longValue();
-        }
-        if (value instanceof java.math.BigInteger whole) {
-            try {
-                return whole.longValueExact();
-            } catch (ArithmeticException outOfRange) {
-                throw new FclRuntimeException(field + " must be an integer");
-            }
-        }
-        if (value instanceof java.math.BigDecimal decimal) {
-            try {
-                return decimal.longValueExact();
-            } catch (ArithmeticException outOfRange) {
-                throw new FclRuntimeException(field + " must be an integer");
-            }
-        }
-        if (value instanceof Number number) {
-            double converted = number.doubleValue();
-            if (converted == Math.rint(converted)
-                    && Math.abs(converted) <= (double) Long.MAX_VALUE) {
-                return (long) converted;
-            }
-        }
+        if (value instanceof Number number) return com.follarce.fcl.FclNumbers.integer(number);
         throw new FclRuntimeException(field + " must be an integer");
     }
 
@@ -636,7 +612,7 @@ abstract class FclRuntimeFunctionSupport {
         if (input == null || input.isBlank()) return null;
         if (input.startsWith("{")) {
             try {
-                return JSON.fromJson(input, Map.class);
+                return com.follarce.fcl.FclJson.fromJson(input);
             } catch (RuntimeException malformed) {
                 return Map.of("kind", "raw", "sequence", input);
             }

@@ -67,7 +67,7 @@ final class FclExpressionEvaluator {
         if (expression instanceof FclExpression.MapLiteral map) {
             Map<Object, Object> result = new LinkedHashMap<>();
             for (FclExpression.MapEntry entry : map.entries()) {
-                result.put(evaluate(entry.key()), evaluate(entry.value()));
+                result.put(FclValues.normalizeKey(evaluate(entry.key())), evaluate(entry.value()));
             }
             return result;
         }

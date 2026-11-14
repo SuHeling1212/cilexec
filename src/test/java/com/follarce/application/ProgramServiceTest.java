@@ -68,6 +68,25 @@ class ProgramServiceTest {
     private static final Instant NOW = Instant.parse("2026-07-22T03:00:00Z");
 
     @Test
+    void recompilesIdenticalSourceStoredUnderTheLegacyNumericLanguage() {
+        TestPersistence persistence = new TestPersistence();
+        var service = new ProgramService(persistence, new FclCompiler(), new FclProgramCodec(),
+                Clock.fixed(NOW, ZoneOffset.UTC), UUID::randomUUID);
+        UUID owner = UUID.randomUUID();
+        String source = "answer = 0.1 + 0.2 == 0.3";
+        Program current = service.create(owner, source);
+        Program legacy = new Program(current.programId(), current.programHash(), "fcl-0.0.5",
+                current.runtimeFormatVersion(), current.sourceObjectHash(), current.compiledObjectHash(),
+                current.statementCount(), current.createdAt());
+        persistence.programs.byId.put(legacy.programId(), legacy);
+        persistence.programs.byHash.put(legacy.programHash(), legacy);
+        Program recompiled = service.create(owner, source);
+        assertFalse(legacy.programId().equals(recompiled.programId()));
+        assertEquals(ProgramService.LANGUAGE_VERSION, recompiled.languageVersion());
+        assertTrue(ProgramService.compatiblePackageLanguage(legacy.languageVersion(), recompiled.languageVersion()));
+    }
+
+    @Test
     void currentProgramsAcceptOnlyTheCurrentPackageLanguage() {
         assertTrue(ProgramService.compatiblePackageLanguage(
                 ProgramService.LANGUAGE_VERSION, ProgramService.LANGUAGE_VERSION));
@@ -318,14 +337,14 @@ class ProgramServiceTest {
         @Override
         public Optional<Program> findByIdentity(ObjectHash programHash, String languageVersion,
                                                 int runtimeFormatVersion) {
-            return Optional.ofNullable(byHash.get(programHash)).filter(program ->
-                    program.languageVersion().equals(languageVersion)
-                            && program.runtimeFormatVersion() == runtimeFormatVersion);
+            return byId.values().stream().filter(program -> program.programHash().equals(programHash)
+                    && program.languageVersion().equals(languageVersion)
+                    && program.runtimeFormatVersion() == runtimeFormatVersion).findFirst();
         }
 
         @Override
         public Program saveIfAbsent(Program program) {
-            Program existing = byHash.get(program.programHash());
+            Program existing = findByIdentity(program.programHash(), program.languageVersion(), program.runtimeFormatVersion()).orElse(null);
             if (existing != null) return existing;
             byId.put(program.programId(), program);
             byHash.put(program.programHash(), program);

@@ -31,7 +31,7 @@ class BuildInfoAndCommandTest {
         assertEquals(schema, info.minimumSchema());
         assertEquals(schema, info.maximumSchema());
         assertEquals(schema, FclProgramCodec.FORMAT_VERSION);
-        assertEquals("fcl-" + ReleaseVersion.current(), ProgramService.LANGUAGE_VERSION);
+        assertEquals("fcl-" + ReleaseVersion.current() + "+numbers.1", ProgramService.LANGUAGE_VERSION);
         assertDoesNotThrow(() -> Class.forName("db.migration.V%03d".formatted(info.maximumSchema())));
     }
 

@@ -560,6 +560,7 @@ public final class TerminalReplService {
     }
 
     static String renderValue(Object value) {
+        if (value instanceof Number || containsRational(value)) return com.follarce.fcl.FclValues.display(value);
         if (value instanceof String text) {
             String candidate = text.strip();
             if (candidate.startsWith("{") || candidate.startsWith("[")) {
@@ -575,6 +576,14 @@ public final class TerminalReplService {
             }
         }
         return DISPLAY_JSON.toJson(value);
+    }
+
+    private static boolean containsRational(Object value) {
+        if (value instanceof com.follarce.fcl.FclNumbers.Exact) return true;
+        if (value instanceof List<?> list) return list.stream().anyMatch(TerminalReplService::containsRational);
+        if (value instanceof Map<?, ?> map) return map.entrySet().stream().anyMatch(entry ->
+                containsRational(entry.getKey()) || containsRational(entry.getValue()));
+        return false;
     }
 
     public record Submission(CilProcess process, String source) {

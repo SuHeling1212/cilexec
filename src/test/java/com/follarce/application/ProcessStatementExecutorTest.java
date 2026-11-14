@@ -57,6 +57,39 @@ class ProcessStatementExecutorTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Test
+    void commitsAndRestoresExactRationalsAndFailedAssignments() {
+        Fixture fixture = new Fixture("""
+                value = 1 / 3
+                a = 9223372036854775807
+                try { a = a + 1 } catch (e) { }
+                answer = value * 3
+                """);
+        runToCompletion(fixture);
+        FclContinuation restored = new FclPersistenceBridge(new FclContinuationCodec())
+                .restore(fixture.persistence.processes.current.continuation());
+        assertEquals(com.follarce.fcl.FclNumbers.exact(1, 3), restored.scope().get("value"));
+        assertEquals(Long.MAX_VALUE, restored.scope().get("a"));
+        assertEquals(1L, restored.scope().get("answer"));
+    }
+
+    @Test
+    void restoresRationalInboxPayloadWithoutConvertingItToText() {
+        Fixture fixture = new Fixture("value = 1");
+        var codec = new FclContinuationCodec();
+        var bridge = new FclPersistenceBridge(codec);
+        var runtime = new FclContinuation();
+        runtime.waitFor("ipc", Map.of());
+        Continuation suspended = bridge.persist(fixture.processUid, fixture.program, initial(fixture.program), runtime);
+        var globals = new java.util.LinkedHashMap<>(suspended.globalVariables());
+        Object third = com.follarce.fcl.FclNumbers.exact(1, 3);
+        globals.put(ProcessInbox.IPC_RESULT, new Continuation.PersistedValue(codec.valueType(third), codec.valueToJson(third)));
+        var woken = new Continuation(suspended.programId(), suspended.programHash(), suspended.programCounter(),
+                suspended.callStack(), suspended.scopeStack(), suspended.exceptionStack(), suspended.controlStack(),
+                Optional.empty(), globals, suspended.packageBindings(), suspended.languageVersion(), suspended.runtimeFormatVersion());
+        assertEquals(third, bridge.restore(woken).scope().get(ProcessInbox.IPC_RESULT));
+    }
+
+    @Test
     void batchesNonTerminalStatementsAndAtomicallyPersistsTheirFinalContinuation() {
         Fixture fixture = new Fixture("first = 1\nsecond = first + 1\n");
 

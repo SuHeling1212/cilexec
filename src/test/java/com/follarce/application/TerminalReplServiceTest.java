@@ -29,6 +29,15 @@ class TerminalReplServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Test
+    void rendersExactNumbersWithoutExposingTheirStorageRepresentation() {
+        Object third = com.follarce.fcl.FclNumbers.exact(1, 3);
+        assertEquals("1/3", TerminalReplService.renderValue(third));
+        assertEquals("0.125", TerminalReplService.renderValue(com.follarce.fcl.FclNumbers.exact(1, 8)));
+        assertEquals("9007199254740993", TerminalReplService.renderValue(9007199254740993L));
+        assertEquals("[1/3,2]", TerminalReplService.renderValue(List.of(third, 2L)));
+    }
+
+    @Test
     void prettyPrintsStructuredTerminalResultsAndJsonFileContent() {
         Map<String, Object> packageRecord = new java.util.LinkedHashMap<>();
         packageRecord.put("name", "editor");

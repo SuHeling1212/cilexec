@@ -12,7 +12,7 @@ process's variables plus built-in function metadata.
 | Layer | Value in 0.0.5 |
 | --- | --- |
 | CilExec product version | `0.0.5` |
-| FCL source language version | `fcl-0.0.5` |
+| FCL source language version | `fcl-0.0.5+numbers.1` |
 | FCL program and continuation format | `5` |
 | Package database (`.db`) format | `3` |
 | Database schema (Flyway) | `V005` (including the unreleased internal patch) |
@@ -162,10 +162,21 @@ rolls back the whole uncommitted slice, which may then replay from the preceding
   `e.message`, and `e.stack`; each stack frame exposes `function`, `source`, `line`, and
   `column`. Kernel faults, forced termination, and database consistency failures cannot be
   caught. Catch values and active handlers are part of every checkpoint.
-- **Numeric rules.** `+`, `-`, `*` and unary negation throw on integer overflow; results
-  never silently wrap. Comparing a string with a number using an ordering operator is an
-  error. Booleans are not ordered (`<`, `<=`, `>`, `>=` on bools fail); `==`, `!=`,
-  `and`, `or`, `not` still work.
+- **Numbers.** FCL exposes one `number` type. Decimal literals are exact bounded
+  rationals with a signed 64-bit numerator and positive signed 64-bit denominator,
+  reduced to lowest terms. Integers use denominator 1. `1 == 1.00`,
+  `0.1 + 0.2 == 0.3`, `1 / 3 * 3 == 1`, and
+  `9007199254740993 == 9007199254740993.0` are true.
+  Unrepresentable literals fail compilation. Unrepresentable exact arithmetic results
+  raise `NumericOverflow` with message `Number overflow` after reduction. Failed
+  assignments retain their previous value. `%` is the remainder using a quotient
+  truncated toward zero, so its sign follows the dividend.
+  Finite IEEE 754 approximations are used for transcendental functions and irrational
+  roots. Mixed arithmetic produces approximations. Mixed comparisons compare the actual
+  binary value exactly without tolerance. NaN, Infinity, division by zero and invalid
+  math domains raise errors. Strings and booleans never become numbers during equality.
+  Ordering strings with numbers or ordering booleans raises an error.
+  String concatenation keeps its existing behavior. See [numeric implementation](fcl-numbers.md).
 - **Truthiness.** `0`, `null`, `false`, `""`, empty arrays, and empty maps are false; every
   other value is true. `not value` is the textual spelling of `!value`; `and` and `or`
   short-circuit.
@@ -645,7 +656,7 @@ These functions only compute values; they have no durable entity receiver.
 
 | Call | Effect |
 | --- | --- |
-| `util.toJson(value)` / `util.fromJson(text)` | JSON round-trip; integer JSON numbers stay exact (`long`/`BigInteger`). |
+| `util.toJson(value)` / `util.fromJson(text)` | Lossless JSON round-trip. Plain decimal JSON numbers are exact bounded rationals. Fractions and approximations use reserved number tags. |
 | `util.typeOf(value)` | FCL type name; a handle returns its kind. |
 | `util.isArray/isMap/isNumber/isString/isBool(value)` | Type predicates. |
 | `util.toString(value)` / `util.string(value)` | FCL display text; a handle renders as `Kind{identity}`. |
@@ -827,9 +838,9 @@ explicitly allow private hosts or HTTP origins through
 
 | Persisted state | 0.0.5 behavior |
 | --- | --- |
-| FCL programs / continuations | Only format `5` (source language `fcl-0.0.5`) is read. Older artifacts are rejected; no converter exists. |
+| FCL programs / continuations | Format `5` supports `fcl-0.0.5+numbers.1` and legacy `fcl-0.0.5`. New rational tags require the updated reader. Pre-format-5 artifacts are rejected. |
 | Package databases | Only package format `3` is accepted; older `.db` files are rejected at build/import/read time. |
-| Package source language | Only `fcl-0.0.5` packages can be linked; pre-0.0.5 packages are not import-compatible (the removed entity API). |
+| Package source language | `fcl-0.0.5+numbers.1` and legacy `fcl-0.0.5` packages can be linked. Pre-0.0.5 packages are incompatible. |
 | Local `cilexec-data/` beside the JAR | The Runtime checks the data directory **before** starting PostgreSQL or migrating. An existing directory without the `0.0.5` marker (or with another marker) is refused with an explanation; it is never deleted, renamed, rebuilt, or migrated. |
 | External PostgreSQL | The migration/startup format fence reads Flyway history before any migration runs. Schema < 5, an unknown non-empty database, a newer schema, or a failed migration history is refused with an explanation. Nothing is upgraded in place. |
 | Package private data / VFS / users / processes | Only a fresh 0.0.5 database/data directory is initialized. Old data must be exported by the user's own older tooling or kept as-is. |

@@ -45,15 +45,15 @@ class FclBuiltinsExhaustiveTest {
         assertEquals(0.0d, call("math.sin", 0L));
         assertEquals(1.0d, call("math.cos", 0L));
         assertEquals(0.0d, call("math.tan", 0L));
-        assertEquals(3.0d, call("math.sqrt", 9L));
-        assertEquals(0.0d, call("math.log", 1L));
+        assertEquals(3L, call("math.sqrt", 9L));
+        assertEquals(0L, call("math.log", 1L));
         assertEquals(7L, call("math.abs", -7L));
         assertEquals(2L, call("math.round", 1.6d));
-        assertEquals(1.0d, call("math.floor", 1.9d));
-        assertEquals(2.0d, call("math.ceil", 1.1d));
-        assertEquals(8.0d, call("math.pow", 2L, 3L));
-        assertEquals(3.0d, call("math.max", -1L, 3L));
-        assertEquals(-1.0d, call("math.min", -1L, 3L));
+        assertEquals(1L, call("math.floor", 1.9d));
+        assertEquals(2L, call("math.ceil", 1.1d));
+        assertEquals(8L, call("math.pow", 2L, 3L));
+        assertEquals(3L, call("math.max", -1L, 3L));
+        assertEquals(-1L, call("math.min", -1L, 3L));
         assertEquals(Math.PI, call("math.pi"));
         assertEquals(Math.E, call("math.e"));
 
@@ -61,12 +61,9 @@ class FclBuiltinsExhaustiveTest {
         assertEquals(Map.of("a", List.of(1L, true)),
                 call("util.fromJson", "{\"a\":[1,true]}"));
         assertEquals(1L, call("util.fromJson", "1"));
-        assertEquals(1.0d, call("util.fromJson", "1.0"));
-        assertEquals(1000.0d, call("util.fromJson", "1e3"));
-        assertEquals(new java.math.BigInteger("12345678901234567890"),
-                call("util.fromJson", "12345678901234567890"));
-        assertEquals("12345678901234567890",
-                call("util.toJson", call("util.fromJson", "12345678901234567890")));
+        assertEquals(1L, call("util.fromJson", "1.0"));
+        assertEquals(1000L, call("util.fromJson", "1e3"));
+        assertFailure("util.fromJson", "12345678901234567890");
         assertEquals("{\"a\":[1,true]}",
                 call("util.toJson", call("util.fromJson", "{\"a\":[1,true]}")));
         assertEquals("array", call("util.typeOf", List.of()));

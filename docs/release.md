@@ -17,7 +17,8 @@ Windows runs:
 tools\release.bat
 ```
 
-The default flow runs the Maven tests and produces:
+The default flow runs the Maven tests. Package databases are built with the current
+Runtime's `package build` command (SQLite package format 3). It produces:
 
 - `dist/cilexec-app.jar`
 - `dist/cilexec-market-server.jar`
@@ -29,6 +30,9 @@ The default flow runs the Maven tests and produces:
 - `dist/runtime-dependencies.txt` and `dist/market-dependencies.txt`
 - `dist/release-manifest.json`
 - `dist/SHA256SUMS`
+
+These are generated release outputs. `dist/editor/`, `dist/snake/`, and
+`dist/MARKET.md` are retained as source inputs.
 
 For GitHub Release, build the shaded Runtime JAR and derive four downloads from that same
 verified artifact:

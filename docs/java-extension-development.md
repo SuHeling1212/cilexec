@@ -269,3 +269,12 @@ together with the CilExec image digest.
 - Database writes use the current user identity and keep the necessary audit;
 - `mvn clean test` passes, the image is published by digest, and it runs with a read-only
   filesystem.
+
+### Numeric values
+
+FCL has one numeric type with bounded exact rationals and finite IEEE 754 approximations.
+Use `FclNumbers.integer` for checked integer parameters and `FclNumbers.arithmetic` for
+exact arithmetic. `Number.longValue()` truncates fractions. Extension returns and private
+state pass through numeric validation. Non-finite values and out-of-range `BigInteger`
+values raise FCL errors. The [numeric implementation guide](fcl-numbers.md) documents
+representation, JSON tags and persisted-data compatibility.

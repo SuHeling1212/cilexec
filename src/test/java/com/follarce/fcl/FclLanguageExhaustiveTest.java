@@ -59,7 +59,7 @@ class FclLanguageExhaustiveTest {
 
         assertEquals(14L, state.scope().get("base"));
         assertEquals(20L, state.scope().get("grouped"));
-        assertEquals(4.5d, state.scope().get("quotient"));
+        assertEquals(FclNumbers.exact(9, 2), state.scope().get("quotient"));
         assertEquals(1L, state.scope().get("remainder"));
         assertEquals(true, state.scope().get("comparison"));
         assertEquals(false, state.scope().get("shortAnd"));

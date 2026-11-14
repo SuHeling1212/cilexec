@@ -1,7 +1,6 @@
 package com.follarce.fcl;
 
 import java.lang.reflect.Array;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +15,8 @@ public final class FclValues {
     private FclValues() {}
 
     static Object deepCopy(Object value) {
-        if (value == null || value instanceof String || value instanceof Number
+        if (value instanceof Number number) return FclNumbers.checked(number);
+        if (value == null || value instanceof String
                 || value instanceof Boolean || value instanceof Character) {
             return value;
         }
@@ -46,6 +46,7 @@ public final class FclValues {
     static boolean truthy(Object value) {
         if (value == null) return false;
         if (value instanceof Boolean bool) return bool;
+        if (value instanceof FclNumbers.Exact fraction) return fraction.numerator() != 0;
         if (value instanceof Number number) {
             double numeric = number.doubleValue();
             return numeric != 0.0d && !Double.isNaN(numeric);
@@ -176,20 +177,7 @@ public final class FclValues {
 
     static Object increment(Object value, int delta) {
         if (delta != 1 && delta != -1) throw new IllegalArgumentException("Increment delta must be ±1");
-        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
-            try {
-                return Math.addExact(((Number) value).longValue(), delta);
-            } catch (ArithmeticException failure) {
-                throw new FclRuntimeException("NumericOverflow", "Increment exceeds integer range", failure);
-            }
-        }
-        if (value instanceof Float || value instanceof Double) {
-            double result = ((Number) value).doubleValue() + delta;
-            if (!Double.isFinite(result)) throw new FclRuntimeException("NumericOverflow",
-                    "Increment produces a non-finite number");
-            return result;
-        }
-        throw new FclRuntimeException("InvalidArgument", "++ and -- require a number, got " + typeOf(value));
+        return FclNumbers.arithmetic(requireNumber(value, "++/--"), (long) delta, "+");
     }
 
     static String typeOf(Object value) {
@@ -305,63 +293,11 @@ public final class FclValues {
     }
 
     private static Object numeric(Object left, Object right, String operator) {
-        Number leftNumber = requireNumber(left, operator);
-        Number rightNumber = requireNumber(right, operator);
-        boolean integral = isIntegral(leftNumber) && isIntegral(rightNumber);
-        if (operator.equals("/") && rightNumber.doubleValue() == 0.0d) {
-            throw new FclRuntimeException("Division by zero");
-        }
-        if (operator.equals("%") && rightNumber.doubleValue() == 0.0d) {
-            throw new FclRuntimeException("Division by zero");
-        }
-        if (integral && !operator.equals("/")) {
-            if (leftNumber instanceof BigInteger || rightNumber instanceof BigInteger) {
-                BigInteger a = toBigInteger(leftNumber);
-                BigInteger b = toBigInteger(rightNumber);
-                return switch (operator) {
-                    case "+" -> a.add(b);
-                    case "-" -> a.subtract(b);
-                    case "*" -> a.multiply(b);
-                    case "%" -> a.remainder(b);
-                    default -> throw new FclRuntimeException("Unsupported numeric operator: " + operator);
-                };
-            }
-            long a = leftNumber.longValue();
-            long b = rightNumber.longValue();
-            try {
-                return switch (operator) {
-                    case "+" -> Math.addExact(a, b);
-                    case "-" -> Math.subtractExact(a, b);
-                    case "*" -> Math.multiplyExact(a, b);
-                    case "%" -> a % b;
-                    default -> throw new FclRuntimeException("Unsupported numeric operator: " + operator);
-                };
-            } catch (ArithmeticException overflow) {
-                throw new FclRuntimeException("Integer overflow in " + operator);
-            }
-        }
-        double a = leftNumber.doubleValue();
-        double b = rightNumber.doubleValue();
-        return switch (operator) {
-            case "+" -> a + b;
-            case "-" -> a - b;
-            case "*" -> a * b;
-            case "/" -> a / b;
-            case "%" -> a % b;
-            default -> throw new FclRuntimeException("Unsupported numeric operator: " + operator);
-        };
+        return FclNumbers.arithmetic(requireNumber(left, operator), requireNumber(right, operator), operator);
     }
 
     private static Object negate(Number number) {
-        if (number instanceof BigInteger big) return big.negate();
-        if (isIntegral(number)) {
-            long value = number.longValue();
-            if (value == Long.MIN_VALUE) {
-                throw new FclRuntimeException("Integer overflow in unary -");
-            }
-            return -value;
-        }
-        return -number.doubleValue();
+        return FclNumbers.negate(number);
     }
 
     private static long length(Object value) {
@@ -376,6 +312,23 @@ public final class FclValues {
     private static boolean equal(Object left, Object right) {
         if (left instanceof Number a && right instanceof Number b) {
             return compareNumbers(a, b) == 0;
+        }
+        if (left instanceof List<?> a && right instanceof List<?> b) {
+            if (a.size() != b.size()) return false;
+            for (int index = 0; index < a.size(); index++) {
+                if (!equal(a.get(index), b.get(index))) return false;
+            }
+            return true;
+        }
+        if (left instanceof Map<?, ?> a && right instanceof Map<?, ?> b) {
+            if (!a.keySet().equals(b.keySet())) return false;
+            for (Object key : a.keySet()) {
+                if (!equal(a.get(key), b.get(key))) return false;
+            }
+            return true;
+        }
+        if (left instanceof FclObjectValue a && right instanceof FclObjectValue b) {
+            return a.className().equals(b.className()) && equal(a.fields(), b.fields());
         }
         if (left instanceof Character character && right instanceof String text) {
             return text.length() == 1 && text.charAt(0) == character;
@@ -421,68 +374,20 @@ public final class FclValues {
         throw new FclRuntimeException("Value is not indexable: " + typeOf(target));
     }
 
-    private static Object normalizeKey(Object key) {
+    static Object normalizeKey(Object key) {
         if (key instanceof Number number) {
-            if (number instanceof Long || number instanceof Integer || number instanceof Short
-                    || number instanceof Byte) {
-                return number.longValue();
-            }
-            if (number instanceof java.math.BigInteger bigInteger) {
-                try {
-                    return bigInteger.longValueExact();
-                } catch (ArithmeticException overflow) {
-                    return key;
-                }
-            }
-            double value = number.doubleValue();
-            if (Double.isFinite(value) && value == Math.rint(value)
-                    && value >= -9007199254740992.0 && value <= 9007199254740992.0) {
-                return (long) value;
-            }
+            return FclNumbers.key(number);
         }
         return key;
     }
 
     private static int listIndex(Object value, int size) {
-        Number number = requireNumber(value, "Index");
-        int position = number.intValue();
-        if (number.doubleValue() != position || position < 0 || position >= size) {
-            throw new FclRuntimeException("Index out of range: " + value);
-        }
-        return position;
-    }
-
-    private static boolean isIntegral(Number number) {
-        return number instanceof Byte || number instanceof Short || number instanceof Integer
-                || number instanceof Long || number instanceof BigInteger;
-    }
-
-    private static BigInteger toBigInteger(Number number) {
-        if (number instanceof BigInteger big) return big;
-        return BigInteger.valueOf(number.longValue());
-    }
-
-    private static java.math.BigDecimal exactDecimal(Number number) {
-        if (number instanceof BigInteger bigInteger) {
-            return new java.math.BigDecimal(bigInteger);
-        }
-        return isIntegral(number)
-                ? java.math.BigDecimal.valueOf(number.longValue())
-                : java.math.BigDecimal.valueOf(number.doubleValue());
+        long position = FclNumbers.integer(requireNumber(value, "Index"));
+        if (position < 0 || position >= size) throw new FclRuntimeException("Index out of range: " + value);
+        return (int) position;
     }
 
     private static int compareNumbers(Number left, Number right) {
-        if (isIntegral(left) && isIntegral(right)) {
-            if (left instanceof BigInteger || right instanceof BigInteger) {
-                return toBigInteger(left).compareTo(toBigInteger(right));
-            }
-            return Long.compare(left.longValue(), right.longValue());
-        }
-        double leftValue = left.doubleValue();
-        double rightValue = right.doubleValue();
-        if (!Double.isFinite(leftValue) || !Double.isFinite(rightValue)) {
-            return Double.compare(leftValue, rightValue);
-        }
-        return exactDecimal(left).compareTo(exactDecimal(right));
+        return FclNumbers.compare(left, right);
     }
 }

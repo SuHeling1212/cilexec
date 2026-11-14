@@ -9,7 +9,7 @@
 | 项目 | 0.0.5 取值 |
 | --- | --- |
 | CilExec 产品版本 | `0.0.5` |
-| FCL 源语言版本 | `fcl-0.0.5` |
+| FCL 源语言版本 | `fcl-0.0.5+numbers.1` |
 | FCL 程序与 continuation 格式 | `5` |
 | 包数据库（`.db`）格式 | `3` |
 | 数据库 schema（Flyway） | `V005`（含未发布的内部补丁） |
@@ -139,8 +139,18 @@ FCL 编译为解释器指令表。每个执行片是一个数据库事务和一�
   `UndefinedMethod`、`StaleHandle`、算术错误等 `FclRuntimeException`）。`e` 是
   catch 局部不可变值，含 `e.type`、`e.message`、`e.stack`；每个栈帧含
   `function`、`source`、`line`、`column`。内核故障、强制终止和数据库一致性失败不可捕获。
-- **数字规则。** `+`、`-`、`*` 与一元负号在整数溢出时报错，不会静默回绕。
-  字符串与数字做排序比较是错误；布尔值不可排序；`==`、`!=`、`and`、`or`、`not` 仍可用。
+- **数字规则。** 对外只有 `number` 类型。十进制字面量按原值解析为规范化精确有理数，
+  分子为有符号 64 位整数，分母为正的有符号 64 位整数。整数的分母为 1。
+  `1 == 1.00`、`0.1 + 0.2 == 0.3`、`1 / 3 * 3 == 1`、
+  `9007199254740993 == 9007199254740993.0` 都为真。
+  字面量超出可表示范围时编译报错。精确运算在约分后检查范围，超出时抛出
+  `NumericOverflow`，消息为 `Number overflow`。失败赋值保留原值。
+  `%` 使用向零截断的商计算余数，余数符号跟随被除数。
+  超越函数及无理平方根使用有限的 64 位近似数。混合运算产生近似数，混合比较按实际
+  二进制值精确比较。NaN、Infinity、除零及无效数学定义域均报错。
+  字符串和布尔值不会在相等比较中转换成数字，字符串拼接保持原有语义。
+  字符串与数字做排序比较会报错，布尔值不可排序。
+  详见 [数值实现说明](fcl-numbers.md)。
 - **真值。** `0`、`null`、`false`、`""`、空数组、空 Map 为假；其他为真。
 - **后缀更新。** 数字变量、public 字段和数组/Map 元素支持后缀 `++`/`--`；没有前缀形式。
   更新表达式的结果是更新后的值；非数字、private 值或系统句柄会被拒绝。
@@ -577,7 +587,7 @@ terminal.find("<terminal-session-uuid>").remove()
 
 | 调用 | 作用 |
 | --- | --- |
-| `util.toJson(value)` / `util.fromJson(text)` | JSON 往返；JSON 整数保持精确（`long`/`BigInteger`），绝不退化为有损 double。 |
+| `util.toJson(value)` / `util.fromJson(text)` | 无损 JSON 往返。普通十进制 JSON 数字按精确有理数解析，分数与近似数使用保留类型标记。 |
 | `util.typeOf(value)` | FCL 类型名；句柄返回其 kind。 |
 | `util.isArray/isMap/isNumber/isString/isBool(value)` | 类型判断。 |
 | `util.toString(value)` / `util.string(value)` | FCL 显示文本；句柄渲染为 `Kind{identity}`。 |
@@ -752,9 +762,9 @@ DNS 解析结果。管理员可通过 `CILEXEC_NETWORK_ALLOW_PRIVATE_HOSTS` 和
 
 | 持久状态 | 0.0.5 行为 |
 | --- | --- |
-| FCL 程序 / continuation | 只读取格式 `5`（源语言 `fcl-0.0.5`）；旧工件被拒绝，没有转换器。 |
+| FCL 程序 / continuation | 格式 `5` 支持 `fcl-0.0.5+numbers.1` 及原有 `fcl-0.0.5`。新分数标记需要更新后的读取器。格式 5 之前的工件被拒绝。 |
 | 包数据库 | 只接受包格式 `3`；旧 `.db` 在构建/导入/读取时被拒绝。 |
-| 包源语言 | 只有 `fcl-0.0.5` 包可链接；0.0.5 之前的包不兼容导入（旧实体 API 已删除）。 |
+| 包源语言 | `fcl-0.0.5+numbers.1` 和原有 `fcl-0.0.5` 包可链接。0.0.5 之前的包不兼容。 |
 | JAR 同目录 `cilexec-data/` | Runtime 在启动 PostgreSQL 或迁移**之前**检查数据目录。已存在但没有 `0.0.5` 标记（或标记不同）的目录会被拒绝并说明原因；永不删除、改名、重建或迁移。 |
 | 外部 PostgreSQL | 迁移/启动格式检查会在任何迁移之前读取 Flyway 历史。schema < 5、未知非空数据库、更新 schema 或失败的迁移历史都会被拒绝并说明原因；绝不原地升级。 |
 | 包私有数据 / VFS / 用户 / 进程 | 只初始化全新的 0.0.5 数据库/数据目录。旧数据必须由用户自己的旧版工具导出，或原样保留。 |

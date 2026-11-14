@@ -137,7 +137,7 @@ public final class FclContinuationCodec {
     /** Decodes an ordinary JSON document into FCL-compatible scalar/array/map values. */
     public Object documentFromJson(String json) {
         Objects.requireNonNull(json, "json");
-        return gson.fromJson(json, Object.class);
+        return FclJson.fromJson(json);
     }
 
     public FclContinuation decode(Map<String, ?> encoded) {
@@ -268,6 +268,7 @@ public final class FclContinuationCodec {
 
     private Map<String, Object> encodeValue(Object value) {
         Map<String, Object> encoded = new LinkedHashMap<>();
+        if (value instanceof Number number) value = FclNumbers.checked(number);
         if (value == null) {
             encoded.put("type", "null");
             return encoded;
@@ -275,6 +276,12 @@ public final class FclContinuationCodec {
         if (value instanceof Boolean bool) {
             encoded.put("type", "bool");
             encoded.put("value", bool);
+            return encoded;
+        }
+        if (value instanceof FclNumbers.Exact number) {
+            encoded.put("type", "rational");
+            encoded.put("numerator", Long.toString(number.numerator()));
+            encoded.put("denominator", Long.toString(number.denominator()));
             return encoded;
         }
         if (value instanceof Byte || value instanceof Short || value instanceof Integer
@@ -286,11 +293,6 @@ public final class FclContinuationCodec {
         if (value instanceof Float || value instanceof Double) {
             encoded.put("type", "double");
             encoded.put("value", Double.toHexString(((Number) value).doubleValue()));
-            return encoded;
-        }
-        if (value instanceof BigInteger bigInteger) {
-            encoded.put("type", "bigint");
-            encoded.put("value", bigInteger.toString());
             return encoded;
         }
         if (value instanceof String text) {
@@ -384,8 +386,10 @@ public final class FclContinuationCodec {
             case "null" -> null;
             case "bool" -> bool(value.get("value"), "bool value");
             case "long" -> longString(value.get("value"), "long value");
-            case "double" -> doubleString(value.get("value"), "double value");
-            case "bigint" -> bigInteger(value.get("value"), "bigint value");
+            case "double" -> FclNumbers.finite(doubleString(value.get("value"), "double value"));
+            case "rational" -> FclNumbers.exact(longString(value.get("numerator"), "numerator"),
+                    longString(value.get("denominator"), "denominator"));
+            case "bigint" -> FclNumbers.checked(bigInteger(value.get("value"), "bigint value"));
             case "string" -> string(value.get("value"), "string value");
             case "char" -> charValue(value.get("value"), "char value");
             case "link" -> new FclLinkedName(string(value.get("source"), "link source"));
