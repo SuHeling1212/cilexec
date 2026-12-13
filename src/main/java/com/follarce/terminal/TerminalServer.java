@@ -461,6 +461,45 @@ public final class TerminalServer implements AutoCloseable {
             implements TerminalInput.KeyModeTransport {
         private static final int END_OF_STREAM = -1;
         private static final int RESIZE_EVENT = 0;
+        private static final int WINDOW_EVENT = 256;
+        private final java.util.ArrayDeque<byte[]> windowKeys = new java.util.ArrayDeque<>();
+        private byte[] currentKey = new byte[0];
+        private int keyOffset;
+
+        private static boolean arrow(byte[] key) {
+            return key.length == 3 && key[0] == 27 && key[1] == '['
+                    && key[2] >= 'A' && key[2] <= 'D';
+        }
+
+        private synchronized void windowKey(String encoded) {
+            byte[] key;
+            try {
+                key = java.util.Base64.getDecoder().decode(encoded);
+            } catch (IllegalArgumentException malformed) {
+                return;
+            }
+            String text = new String(key, StandardCharsets.UTF_8);
+            if (!arrow(key) && (text.codePointCount(0, text.length()) != 1 || key[0] == 0
+                    || !java.util.Arrays.equals(key, text.getBytes(StandardCharsets.UTF_8)))) return;
+            byte[] tail = windowKeys.peekLast();
+            if (tail != null && (arrow(tail) && arrow(key) || java.util.Arrays.equals(tail, key))) {
+                windowKeys.removeLast();
+            } else if (windowKeys.size() >= 16) {
+                windowKeys.removeFirst();
+            } else if (!input.offer(WINDOW_EVENT)) {
+                return;
+            }
+            windowKeys.addLast(key);
+        }
+
+        private synchronized void takeWindowKey() {
+            byte[] key = windowKeys.pollFirst();
+            if (keyMode.get() && key != null) {
+                currentKey = key;
+                keyOffset = 0;
+            }
+        }
+
         private volatile java.util.UUID ownerId;
         private volatile TerminalDimensions.Size size = new TerminalDimensions.Size(80, 24);
         private volatile BooleanSupplier interrupt = () -> false;
@@ -527,7 +566,12 @@ public final class TerminalServer implements AutoCloseable {
         public int read() throws IOException {
             while (true) {
                 try {
+                    if (keyOffset < currentKey.length) return currentKey[keyOffset++] & 255;
                     int value = input.take();
+                    if (value == WINDOW_EVENT) {
+                        takeWindowKey();
+                        continue;
+                    }
                     if (value == RESIZE_EVENT) resizeQueued.set(false);
                     if (value == END_OF_STREAM && !input.offer(END_OF_STREAM)) {
                         throw new IOException("Terminal end-of-stream marker was lost");
@@ -557,7 +601,9 @@ public final class TerminalServer implements AutoCloseable {
          */
         @Override
         public int available() {
-            return input.size();
+            // Do not let text batching push a window escape into the line editor.
+            if (keyOffset < currentKey.length) return currentKey.length - keyOffset;
+            return Integer.valueOf(WINDOW_EVENT).equals(input.peek()) ? 0 : input.size();
         }
 
         private void pump() {
@@ -625,6 +671,10 @@ public final class TerminalServer implements AutoCloseable {
                 frame.append((char) value);
             }
             String[] fields = frame.toString().trim().split("\\s+");
+            if (fields.length == 2 && fields[0].equals("G")) {
+                windowKey(fields[1]);
+                return;
+            }
             if (fields.length == 1 && fields[0].equals("I")) {
                 try {
                     interrupt.getAsBoolean();
@@ -662,7 +712,10 @@ public final class TerminalServer implements AutoCloseable {
         }
 
         @Override
-        public void endKeyMode() {
+        public synchronized void endKeyMode() {
+            windowKeys.clear();
+            input.removeIf(value -> value == WINDOW_EVENT);
+            keyOffset = currentKey.length;
             keyMode.set(false);
             if (resizeQueued.getAndSet(false)) input.remove(RESIZE_EVENT);
         }

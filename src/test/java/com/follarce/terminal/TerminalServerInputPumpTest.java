@@ -13,6 +13,42 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TerminalServerInputPumpTest {
     @Test
+    @SuppressWarnings("try")
+    @org.junit.jupiter.api.Timeout(5)
+    void windowKeysStayOutOfPromptAndReplaceQueuedDirections() throws Exception {
+        var socket = new java.io.PipedInputStream(8192);
+        try (var writer = new java.io.PipedOutputStream(socket);
+             var input = new TerminalServer.DimensionInputStream(socket, Duration.ofMinutes(5).toNanos())) {
+            input.beginKeyMode();
+            var drained = new java.util.concurrent.CountDownLatch(1);
+            input.onDisconnect(drained::countDown);
+            // Up repeated, Down, x, w, then a normal terminal character.
+            writer.write(("\0G G1tB\n".repeat(90) + "\0G G1tC\n\0G eA==\n\0G dw==\na")
+                    .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            writer.close();
+            // Wait for EOF so the consumer sees the full backlog.
+            assertTrue(drained.await(3, TimeUnit.SECONDS));
+            assertEquals(27, input.read());
+            assertEquals('[', input.read());
+            assertEquals('B', input.read());
+            assertEquals('x', input.read());
+            input.endKeyMode();
+            assertEquals('a', input.read());
+            assertEquals(-1, input.read());
+        }
+    }
+
+    @Test
+    void lateWindowInputCannotBecomeACommand() throws Exception {
+        var socket = new java.io.ByteArrayInputStream(
+                "\0G dw==\n\0G DQ==\nq".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        try (var input = new TerminalServer.DimensionInputStream(socket, Duration.ofMinutes(5).toNanos())) {
+            assertEquals('q', input.read());
+            assertEquals(-1, input.read());
+        }
+    }
+
+    @Test
     void resizeFramesWakeRawKeyModeOnceAndAreCoalesced() throws Exception {
         java.io.PipedInputStream socket = new java.io.PipedInputStream();
         java.io.PipedOutputStream writer = new java.io.PipedOutputStream(socket);

@@ -208,6 +208,14 @@ public final class TerminalReplService {
     private Snapshot snapshot(CilProcess process) {
         FclContinuation runtime = bridge.restore(process.continuation());
         Map<String, Object> variables = new LinkedHashMap<>(runtime.scope().persistedValues());
+        // The timer may have resumed readKey before the host observed WAITING_INPUT.
+        Continuation.PersistedValue inbox = process.continuation().globalVariables()
+                .get(ProcessInbox.TERMINAL_INPUT);
+        boolean timedKey = (process.status() == CilProcess.Status.READY
+                || process.status() == CilProcess.Status.RUNNING)
+                && inbox != null && "string".equals(inbox.type())
+                && com.follarce.timer.TimerService.TERMINAL_TIMEOUT_EVENT.equals(
+                        variables.get(ProcessInbox.TERMINAL_INPUT));
         ProcessInbox.keys().forEach(variables::remove);
         variables.remove(LIBRARY_SCOPE_KEY);
         variables.remove(TERMINAL_PROCESS_SCOPE_KEY);
@@ -215,7 +223,7 @@ public final class TerminalReplService {
         variables.remove(FclPath.SCOPE_KEY);
         return new Snapshot(process.identity().pid(), process.status(), runtime.result(),
                 immutableVariables(variables), runtime.failed(),
-                runtime.waitState().kind() == FclContinuation.WaitKind.EXTERNAL
+                timedKey || runtime.waitState().kind() == FclContinuation.WaitKind.EXTERNAL
                         && runtime.waitState().key() != null
                         && runtime.waitState().key().startsWith("input:key"),
                 Boolean.TRUE.equals(runtime.waitState().payload().get("coalesceText")),

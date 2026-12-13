@@ -212,8 +212,14 @@ public final class DatabaseTerminalControl implements TerminalControl {
     @Override
     public boolean awaitingAttachedInput() {
         return repl.active(user.userId(), sessionId)
-                .map(snapshot -> snapshot.status() == CilProcess.Status.WAITING_INPUT)
+                .map(DatabaseTerminalControl::acceptsInput)
                 .orElse(false);
+    }
+
+    private static boolean acceptsInput(TerminalReplService.Snapshot snapshot) {
+        return snapshot.status() == CilProcess.Status.WAITING_INPUT
+                || (snapshot.keyInput() && (snapshot.status() == CilProcess.Status.READY
+                || snapshot.status() == CilProcess.Status.RUNNING));
     }
 
     // Consume the exact key wait observed by await(). Its timer can fire before
@@ -228,7 +234,7 @@ public final class DatabaseTerminalControl implements TerminalControl {
             return mode;
         }
         return repl.active(user.userId(), sessionId)
-                .filter(snapshot -> snapshot.status() == CilProcess.Status.WAITING_INPUT)
+                .filter(DatabaseTerminalControl::acceptsInput)
                 .map(snapshot -> snapshot.coalesceTextInput()
                         ? AttachedInputMode.KEY_BATCH
                         : snapshot.keyInput() ? AttachedInputMode.KEY : AttachedInputMode.LINE)
@@ -430,7 +436,7 @@ public final class DatabaseTerminalControl implements TerminalControl {
                 processStateNotifier.forget(user.userId(), processUid);
                 return renderFinished(latest);
             }
-            if (latest.status() == CilProcess.Status.WAITING_INPUT) {
+            if (acceptsInput(latest)) {
                 if (latest.keyInput()) {
                     pendingKeyMode = latest.coalesceTextInput()
                             ? AttachedInputMode.KEY_BATCH : AttachedInputMode.KEY;

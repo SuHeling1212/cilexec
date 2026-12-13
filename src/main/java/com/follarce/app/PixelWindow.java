@@ -55,7 +55,10 @@ final class PixelWindow implements AutoCloseable {
     private void send(String input) {
         if (latest == null) return;
         try {
-            keys.write(input.getBytes(StandardCharsets.UTF_8));
+            String frame = input.equals("\0I\n") ? input : "\0G "
+                    + java.util.Base64.getEncoder().encodeToString(input.getBytes(StandardCharsets.UTF_8))
+                    + "\n";
+            keys.write(frame.getBytes(StandardCharsets.US_ASCII));
             keys.flush();
         } catch (IOException disconnected) {
             close();
@@ -71,6 +74,9 @@ final class PixelWindow implements AutoCloseable {
         window.setContentPane(view);
         window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         window.addWindowListener(new WindowAdapter() {
+            @Override public void windowActivated(WindowEvent event) {
+                if (event.getWindow() == window && view != null) view.requestFocusInWindow();
+            }
             @Override public void windowClosing(WindowEvent event) {
                 send("\033");
                 window = null;
