@@ -716,6 +716,8 @@ These functions only compute values; they have no durable entity receiver.
 | `term.displayWidth(value)` / `term.truncate(value, width)` | Display columns and safe truncation. |
 | `term.getSize()` (alias `term.size`) | `{width, height}`; a resize event arrives through `io.readKey`. |
 | `term.sanitize(value)` | Replace control characters and expand tabs. |
+| `window.open(width, height)` | Return a Window handle and open a local desktop display (1–2048 per dimension). One display per attached local terminal. Opening another replaces the previous handle in this process. |
+| `Window.render(commands)` / `Window.close()` | Present a CILPX command list or close the display. A closed handle is stale. The window uses the terminal input route. See [pixel windows](pixel-window.md). |
 | `term.render(frame)` | Queue one disposable ANSI frame for the owning terminal; fails without a terminal route. |
 | `term.alternate/mouse/paste/focus(active)` | Toggle the corresponding terminal mode sequences. |
 

@@ -646,6 +646,8 @@ terminal.find("<terminal-session-uuid>").remove()
 | `term.displayWidth(value)` / `term.truncate(value, width)` | 终端显示宽度与安全截断。 |
 | `term.getSize()`（别名 `term.size`） | `{width, height}`；尺寸变化通过 `io.readKey` 的 resize 事件到达。 |
 | `term.sanitize(value)` | 替换控制字符并展开制表符。 |
+| `window.open(width, height)` | 打开本地图形窗口，返回 Window 对象。宽高各为 1–2048，每个本地终端共用一个显示窗口，同一进程再次打开会替换旧句柄。 |
+| `Window.render(commands)` / `Window.close()` | 显示 CILPX 指令列表或关闭窗口。已关闭的句柄失效。键盘输入沿用终端通道。详见[窗口示例](pixel-window.md)。 |
 | `term.render(frame)` | 为所属终端排队一帧一次性 ANSI 输出；没有终端路由时失败。 |
 | `term.alternate/mouse/paste/focus(active)` | 切换对应终端模式序列。 |
 

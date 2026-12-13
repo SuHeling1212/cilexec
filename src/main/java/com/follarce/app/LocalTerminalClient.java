@@ -41,7 +41,7 @@ final class LocalTerminalClient {
                 Thread output = Thread.ofVirtual().name("cilexec-local-terminal-output")
                         .start(() -> {
                             try {
-                                copyOutput(remoteInput);
+                                copyOutput(remoteInput, remoteOutput);
                             } catch (IOException ignored) {
                                 // Closing the terminal socket ends this attachment only.
                             } finally {
@@ -132,18 +132,25 @@ final class LocalTerminalClient {
         }
     }
 
-    private static void copyOutput(InputStream remote) throws IOException {
-        byte[] bytes = new byte[8192];
+    private static void copyOutput(InputStream remote, java.io.OutputStream keys) throws IOException {
+        var reader = new java.io.InputStreamReader(remote, StandardCharsets.UTF_8);
+        char[] buffer = new char[16384];
         boolean previousWasReturn = false;
-        int count;
-        while ((count = remote.read(bytes)) >= 0) {
-            for (int index = 0; index < count; index++) {
-                byte value = bytes[index];
-                if (value == '\n' && !previousWasReturn) System.out.write('\r');
-                System.out.write(value);
-                previousWasReturn = value == '\r';
+        try (var pixels = new PixelWindow(keys)) {
+            int count;
+            while ((count = reader.read(buffer)) >= 0) {
+                String plain = pixels.feed(new String(buffer, 0, count));
+                if (plain.isEmpty()) continue;
+                var text = new StringBuilder(plain.length());
+                for (int i = 0; i < plain.length(); i++) {
+                    char value = plain.charAt(i);
+                    if (value == '\n' && !previousWasReturn) text.append('\r');
+                    text.append(value);
+                    previousWasReturn = value == '\r';
+                }
+                System.out.write(text.toString().getBytes(StandardCharsets.UTF_8));
+                System.out.flush();
             }
-            System.out.flush();
         }
     }
 

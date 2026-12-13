@@ -242,6 +242,40 @@ final class FclCoreRuntimeFunctions extends FclVfsRuntimeSupport {
                     return null;
                 });
 
+        // Persist only the logical window identity. The local client owns all desktop resources.
+        String activeWindow = "cilexec.terminal.window";
+        registry.registerContextual("window", "open", (args, invocation) -> {
+            arity(args, 2, "window.open");
+            long width = integer(args.getFirst(), "window width");
+            long height = integer(args.get(1), "window height");
+            if (width < 1 || width > 2048 || height < 1 || height > 2048)
+                throw new FclRuntimeException("Window dimensions must be 1..2048");
+            String size = width + " " + height;
+            var handle = new FclSystemHandle("Window", UUID.randomUUID().toString(), Map.of("size", size));
+            registry.invoke("term.render", List.of("\033P+CILPX;" + size + ";\033\\"), invocation);
+            invocation.continuation().globalScope().put(activeWindow, handle.id());
+            return handle;
+        });
+        for (String method : List.of("render", "close")) {
+            registry.registerMethod("Window", method, (args, invocation) -> {
+                boolean close = method.equals("close");
+                arity(args, close ? 1 : 2, "Window." + method);
+                var handle = (FclSystemHandle) args.getFirst();
+                var global = invocation.continuation().globalScope();
+                if (!global.contains(activeWindow) || !handle.id().equals(global.get(activeWindow)))
+                    throw new FclRuntimeException("StaleHandle", "Window closed or replaced");
+                String packet = "off";
+                if (!close) {
+                    String commands = string(args.get(1), "Window.render commands");
+                    if (commands.indexOf(27) >= 0) throw new FclRuntimeException("Invalid window commands");
+                    packet = handle.attributes().get("size") + ";" + commands;
+                }
+                registry.invoke("term.render", List.of("\033P+CILPX;" + packet + "\033\\"), invocation);
+                if (close) global.remove(activeWindow);
+                return null;
+            });
+        }
+
         FclFunctionRegistry.ContextFunction print = (args, invocation) -> {
             arity(args, 1, "print");
             return external(invocation, "io.output",
