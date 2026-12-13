@@ -216,8 +216,17 @@ public final class DatabaseTerminalControl implements TerminalControl {
                 .orElse(false);
     }
 
+    // Consume the exact key wait observed by await(). Its timer can fire before
+    // the next console iteration. TerminalService queues keys across that gap.
+    private AttachedInputMode pendingKeyMode;
+
     @Override
     public AttachedInputMode attachedInputMode() {
+        if (pendingKeyMode != null) {
+            AttachedInputMode mode = pendingKeyMode;
+            pendingKeyMode = null;
+            return mode;
+        }
         return repl.active(user.userId(), sessionId)
                 .filter(snapshot -> snapshot.status() == CilProcess.Status.WAITING_INPUT)
                 .map(snapshot -> snapshot.coalesceTextInput()
@@ -422,6 +431,10 @@ public final class DatabaseTerminalControl implements TerminalControl {
                 return renderFinished(latest);
             }
             if (latest.status() == CilProcess.Status.WAITING_INPUT) {
+                if (latest.keyInput()) {
+                    pendingKeyMode = latest.coalesceTextInput()
+                            ? AttachedInputMode.KEY_BATCH : AttachedInputMode.KEY;
+                }
                 return "";
             }
             processStateNotifier.awaitChange(user.userId(), processUid, observed,

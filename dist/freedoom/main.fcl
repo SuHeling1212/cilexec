@@ -507,13 +507,19 @@ func play() {
         if ticking {
             now = util.getTime()
             // Never replay a backlog after a stop, clock jump or long stall.
-            if nextStep == 0 or now >= nextStep+100 or now < nextStep-100 {
+            if nextStep == 0 or now < nextStep-100 {
                 origin = now
                 nextStep = now+100
                 nextFrame = now
                 previous = g
                 pending = ""
                 refresh = true
+            }
+            // A late frame still owes one step. Drop the backlog without losing input.
+            if now >= nextStep+100 {
+                origin = now
+                nextStep = now
+                nextFrame = now
             }
             if now >= nextStep {
                 previous = g
@@ -544,7 +550,22 @@ func play() {
                 dirty = false
             }
         }
-        ev = io.readKey(delay,false)
+        ev = io.readKey(delay,ticking)
+        // Collapse accumulated printable repeats into one action per live tick.
+        if ticking and ev["kind"] == "paste" and #ev["text"] > 0 {
+            batch = ev["text"]
+            action = text.slice(batch,#batch-1,#batch)
+            i = 0
+            while i < #batch {
+                c = text.slice(batch,i,i+1)
+                if c == "x" or c == "X" { action = "x"
+                    break }
+                if text.indexOf("PpTtRrMm",c) >= 0 { action = c }
+                else if text.indexOf("PpTtRrMm",action) < 0 and text.indexOf(" fF",c) >= 0 { action = c }
+                i = i+1
+            }
+            ev = {kind:"key",key:action}
+        }
         if ev["kind"] != "key" {
             if !ticking {
                 waits = (waits+1)%5
