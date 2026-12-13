@@ -1,0 +1,36 @@
+{
+  "namespace": "cilexec",
+  "name": "freedoom",
+  "version": "0.0.1",
+  "languageVersion": "fcl-0.0.5",
+  "kind": "application",
+  "modules": [
+    {
+      "name": "main",
+      "path": "main.fcl"
+    }
+  ],
+  "resources": [],
+  "dependencies": [],
+  "entrypoints": [
+    {
+      "name": "run",
+      "module": "main",
+      "function": "run"
+    }
+  ],
+  "exports": [
+    {
+      "name": "play",
+      "module": "main",
+      "symbol": "play"
+    }
+  ],
+  "capabilities": [
+    {
+      "key": "terminal.raw_input",
+      "required": true,
+      "rationale": "Read movement and game controls"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "summary": "可恢复的 Freedoom E1M1 像素游戏",
+  "description": "使用 FCL 实现的 E1M1 单关演示，支持 BSP 渲染和持久化游戏进度。需要支持 CILPX 像素协议的终端。",
+  "tags": ["game", "freedoom", "doom", "pixel", "游戏"]
+}
