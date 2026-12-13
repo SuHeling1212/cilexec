@@ -54,11 +54,6 @@ public final class HostVfsImportService {
         if (target.equals("/")) throw new IllegalArgumentException(
                 "VFS target must include a file name");
         String ownerName = UsernamePolicy.normalize(username);
-        if (ownerName.equals("local")) {
-            throw new IllegalArgumentException(
-                    "host move to the local superuser is not allowed; import to a named user "
-                            + "that holds VFS_MOUNT_HOST");
-        }
         UUID ownerId = transactions.inTransaction(Isolation.READ_COMMITTED, transaction ->
                 transaction.auth().findUser(ownerName)
                         .filter(account -> account.status() == UserAccount.Status.ACTIVE)

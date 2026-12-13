@@ -1,7 +1,6 @@
 # Copying Host Files into the CilExec VFS
 
-> **0.0.5 note.** The standalone JAR provides this application command when CilExec runs
-> against an externally managed PostgreSQL database.
+> **0.0.5 note.** The standalone JAR provides this application command for local and external PostgreSQL databases.
 
 CilExec deliberately keeps host-to-VFS transfer outside FCL: it is an explicitly invoked host
 tool, not a function a script can call. The result is a real CilExec VFS file node with its
@@ -16,9 +15,9 @@ credential files), run the JAR's application command from the host:
 java -jar cilexec-app.jar host move /absolute/host/report.pdf /documents/report.pdf alice
 ```
 
-The target user is a required argument. It must be an active, named CilExec user holding
-the `VFS_MOUNT_HOST` and `VFS_WRITE` capabilities; the `local` superuser is rejected as the
-import target unconditionally. Importing to `local` is refused even when requested explicitly.
+The target username is required. The account must be active and have both
+`VFS_MOUNT_HOST` and `VFS_WRITE`. Administrators, including `local`, satisfy
+both checks through `SYSTEM_ADMIN`.
 
 The target VFS parent directory must already exist, and the target file must not exist.
 The source file must be a regular file; symlinks are rejected. The single-file limit matches
@@ -48,8 +47,16 @@ The actual behavior is a copy. It requires no host database port exposure.
 
 ## Single-JAR mode
 
-A standalone JAR owns its own `cilexec-data/` directory while it is running, so it cannot run a
-second `host move` process against the same data directory at the same time. For host-file import
-in that mode, either use the externally managed database mode above, or move the file into the
-VFS from FCL when the content is available inside the script (for example via an exported
-file/package workflow). The runtime never reads arbitrary host paths from FCL.
+Log in as `local` once to initialize the account and its VFS root. Shut down
+the standalone runtime with `:shutdown` and wait for it to exit. Use the same
+JAR path for import and restart so both commands use the same `cilexec-data/`.
+
+From the project directory, with an existing `freedoom.db`, run:
+
+```sh
+java --enable-native-access=ALL-UNNAMED -jar target/cilexec-app.jar host move freedoom.db /freedoom.db local
+java --enable-native-access=ALL-UNNAMED -jar target/cilexec-app.jar
+```
+
+Log in as `local` and run `package.install("/freedoom.db")` in the FCL terminal.
+The host import only copies the file. Playing Freedoom requires a CILPX client.
