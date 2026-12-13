@@ -121,6 +121,10 @@ FCL 编译为解释器指令表。每个执行片是一个数据库事务和一�
 - **顶层 return。** `return` 可用于顶层，其值成为程序结果；REPL 提交和 `package.run`
   包装器依赖此规则。
 - **非持久函数。** 用 `volatile func name(args) { ... }` 声明顶层纯计算函数。
+  只有标记为 volatile 的函数才可能在首次调用时编译为 JVM 字节码。循环、分支、
+  部分运算和下标读取直接编译，其余表达式可复用求值器。含类、异常处理、
+  调用普通函数等不支持的情况继续解释执行。可用 -Dcilexec.volatile.interpret=true
+  在运行时进程中关闭这项优化。普通 func 和 persistent func 一直由解释器执行。
   调用在当前切片中使用可丢弃的解释器状态完成；参数与返回值会复制，局部变量及中间步骤
   不会保存。只能调用纯 FCL 函数及纯内建函数；文件、进程、包、IPC、终端输入输出、
   网络和外部效果操作均会失败。崩溃会回滚调用者所在切片，计算可能重试。把返回值赋给
@@ -329,6 +333,8 @@ if child != 0 {
 | --- | --- |
 | `process.find(pid)` | 要求进程控制能力（own 或 any，或管理员）。返回绑定进程 UID 的 `Process`，不是可复用的公开 PID。 |
 | `Process.status()` | 返回当前状态名。 |
+| `Process.debug()`、`step()`、`runTo(line)` | [在线调试](fcl-debugger.md)。仅管理员可调试同账号已暂停的普通持久化进程，步进和运行至指定行均异步执行。 |
+| `breakAt(line)`, `breakIf(line, name, op, value)`, `clearBreak(line)`, `breakpoints()`, `history()`, `clearHistory()` | 常驻和条件断点、只读暂停历史及清理。与在线调试权限相同。 |
 | `Process.wait()` | 目标已结束则立即返回 `{pid, status}`；否则挂起调用者，并在目标结束时返回该 Map。 |
 | `Process.pause()` / `Process.continue()` | 暂停/恢复可控进程，返回是否发生迁移；RUNNING 进程不能改变自己的调度状态。 |
 | `Process.kill()` | 终止目标。终止自身等价于 `util.exit()`，返回 `true`。 |

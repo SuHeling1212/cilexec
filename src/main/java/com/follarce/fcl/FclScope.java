@@ -22,6 +22,7 @@ public final class FclScope {
     }
 
     public boolean contains(String name) {
+        if (!values.containsKey(name)) return false;
         try {
             resolve(name);
             return true;
@@ -99,6 +100,7 @@ public final class FclScope {
 
     private String resolve(String name) {
         requireName(name);
+        if (values.containsKey(name) && !(values.get(name) instanceof FclLinkedName)) return name;
         Set<String> seen = new HashSet<>();
         String current = name;
         while (true) {

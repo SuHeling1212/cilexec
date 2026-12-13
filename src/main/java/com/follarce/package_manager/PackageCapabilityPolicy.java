@@ -66,7 +66,9 @@ public final class PackageCapabilityPolicy {
     private static final Set<String> FILE_WRITE_METHODS = Set.of(
             "write", "append", "rename", "remove", "clear", "lock");
     private static final Set<String> PROCESS_METHODS = Set.of(
-            "status", "wait", "pause", "continue", "kill", "send", "removeFinished");
+            "status", "wait", "pause", "continue", "kill", "send", "removeFinished",
+            "debug", "step", "runTo", "breakAt", "breakIf", "clearBreak",
+            "breakpoints", "history", "clearHistory");
     private static final Set<String> PACKAGE_DATA_METHODS = Set.of(
             "data", "info", "usage", "list", "read", "write", "export", "import", "clear",
             "quota", "root", "exists", "readChunk", "seedResource", "append", "mkdir",

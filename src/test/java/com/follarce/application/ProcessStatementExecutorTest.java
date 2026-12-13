@@ -1397,6 +1397,98 @@ class ProcessStatementExecutorTest {
                 program.languageVersion(), Integer.toString(program.runtimeFormatVersion()));
     }
 
+    @Test
+    void debugRejectsNonAdminEvenWithProcessControl() {
+        Fixture f = new Fixture("process.find(42).step()\n",
+                com.follarce.extension.SourceExtensionIndex.catalog());
+        f.persistence.auth.capabilities.set(java.util.Set.of(
+                com.follarce.domain.auth.Capability.PROCESS_CONTROL_OWN));
+        UUID uid = UUID.randomUUID();
+        var target = new CilProcess(new ProcessIdentity(uid, 42), f.ownerId,
+                CilProcess.Status.PAUSED, 0, 0, initial(f.program), Optional.empty(), NOW, NOW);
+        f.persistence.processes.insert(target);
+        runToFailure(f);
+        assertEquals(target, f.persistence.processes.findByUid(uid).orElseThrow());
+    }
+
+    @Test
+    void debugStepPausesAtNextInstruction() {
+        debugUntil("step()", 1);
+    }
+
+    @Test
+    void debugRunToStopsBeforeRequestedLine() {
+        debugUntil("runTo(3)", 2);
+    }
+
+    @Test
+    void debugConditionalBreakpointSurvivesRepeatedStops() {
+        Fixture f = new Fixture("""
+                p = process.find(42)
+                p.breakAt(2)
+                p.clearBreak(2)
+                p.breakIf(3, "x", ">=", 1)
+                points = p.breakpoints()
+                p.continue()
+                """, com.follarce.extension.SourceExtensionIndex.catalog());
+        var program = new ProgramService(f.persistence, new FclCompiler(), new FclProgramCodec(),
+                CLOCK, UUID::randomUUID).create(f.ownerId, "x = 0\nwhile x < 4 {\n x = x + 1\n}\n");
+        UUID uid = UUID.randomUUID();
+        var processes = f.persistence.processes;
+        processes.insert(new CilProcess(new ProcessIdentity(uid, 42), f.ownerId,
+                CilProcess.Status.PAUSED, 0, 0, initial(program), Optional.empty(), NOW, NOW));
+        runToCompletion(f);
+        var child = processes.findByUid(uid).orElseThrow();
+        for (int hit = 1; hit <= 2; hit++) {
+            for (int i = 0; i < 10 && child.status() == CilProcess.Status.READY; i++) {
+                child = child.claim(child.executionEpoch() + 1, NOW);
+                processes.inserted.put(uid, child);
+                var lease = claim(uid, f.ownerId, child.executionEpoch());
+                f.persistence.scheduler.lease = lease;
+                f.executor.executeSlice(lease);
+                child = processes.findByUid(uid).orElseThrow();
+            }
+            assertEquals(CilProcess.Status.PAUSED, child.status());
+            var trace = DebugTrace.read(child.continuation());
+            assertEquals(1, trace.points().size());
+            assertEquals(hit, trace.history().size());
+            var stop = (java.util.Map<?, ?>) trace.history().getLast();
+            assertEquals(3L, stop.get("line"));
+            assertEquals(String.valueOf(hit), ((java.util.Map<?, ?>) stop.get("locals")).get("x"));
+            child = child.transitionTo(CilProcess.Status.READY, NOW);
+        }
+    }
+
+    private static void debugUntil(String command, int expectedPc) {
+        Fixture f = new Fixture("p = process.find(42)\ninfo = p.debug()\nok = p." + command + "\n",
+                com.follarce.extension.SourceExtensionIndex.catalog());
+        var program = new ProgramService(f.persistence, new FclCompiler(), new FclProgramCodec(),
+                CLOCK, UUID::randomUUID).create(f.ownerId, "x = 1\nx = 2\nx = 3\n");
+        UUID uid = UUID.randomUUID();
+        f.persistence.processes.insert(new CilProcess(new ProcessIdentity(uid, 42), f.ownerId,
+                CilProcess.Status.PAUSED, 0, 0, initial(program), Optional.empty(), NOW, NOW));
+        runToCompletion(f);
+        var bridge = new FclPersistenceBridge(new FclContinuationCodec());
+        var info = (java.util.Map<?, ?>) bridge.restore(f.persistence.processes.current.continuation())
+                .scope().get("info");
+        assertEquals(1L, info.get("line"));
+        var processes = f.persistence.processes;
+        var child = processes.findByUid(uid).orElseThrow();
+        assertEquals(CilProcess.Status.READY, child.status());
+        for (int i = 0; i < 5 && child.status() == CilProcess.Status.READY; i++) {
+            child = child.claim(child.executionEpoch() + 1, NOW);
+            processes.inserted.put(uid, child);
+            var lease = claim(uid, f.ownerId, child.executionEpoch());
+            f.persistence.scheduler.lease = lease;
+            f.executor.executeSlice(lease);
+            child = processes.findByUid(uid).orElseThrow();
+        }
+        assertEquals(CilProcess.Status.PAUSED, child.status());
+        assertEquals(expectedPc, child.continuation().programCounter());
+        assertEquals(-1, ProcessDebug.request(child.continuation()));
+        assertEquals((long) expectedPc, bridge.restore(child.continuation()).scope().get("x"));
+    }
+
     private static void runToCompletion(Fixture fixture) {
         while (fixture.persistence.processes.current.status() == CilProcess.Status.RUNNING
                 || fixture.persistence.processes.current.status() == CilProcess.Status.READY) {

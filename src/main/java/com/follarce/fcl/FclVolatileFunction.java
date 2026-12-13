@@ -46,8 +46,13 @@ final class FclVolatileFunction {
         }
         state.scope(scope);
         state.programCounter(function.entryPoint());
-        FclRuntime runtime = new FclRuntime(FclBuiltins.pureRegistry(), false);
         long started = System.nanoTime();
+        var body = FclVolatileCompiler.lookup(program, function);
+        if (body != null) {
+            var frame = new FclVolatileCompiler.Frame(program, state, body, maxSteps, maxNanos, started);
+            return FclValues.deepCopy(body.run(frame));
+        }
+        FclRuntime runtime = new FclRuntime(FclBuiltins.pureRegistry(), false);
         long steps = 0;
         while (!state.halted()) {
             if (steps++ >= maxSteps || System.nanoTime() - started >= maxNanos) {

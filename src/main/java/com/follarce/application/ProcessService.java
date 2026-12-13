@@ -71,7 +71,7 @@ public final class ProcessService {
                     .orElseThrow(() -> new IllegalArgumentException("Unknown PID " + pid));
             requireControl(transaction, current, ownerId, "pause");
             Instant now = notBefore(requestedAt, current.updatedAt());
-            CilProcess paused = current.transitionTo(CilProcess.Status.PAUSED, now);
+            CilProcess paused = ProcessDebug.pause(current, now);
             requireUpdated(transaction.processes().update(paused,
                     current.stateVersion(), current.executionEpoch()));
             transaction.scheduler().release(current.identity().processUid(),
@@ -136,6 +136,8 @@ public final class ProcessService {
         Map<String, Continuation.PersistedValue> globals =
                 new java.util.LinkedHashMap<>(source.globalVariables());
         ProcessInbox.keys().forEach(globals::remove);
+        globals.remove(ProcessDebug.KEY);
+        globals.remove(DebugTrace.KEY);
         return new Continuation(source.programId(), source.programHash(), source.programCounter(),
                 source.callStack(), source.scopeStack(), source.exceptionStack(),
                 source.controlStack(), Optional.empty(), Map.copyOf(globals),

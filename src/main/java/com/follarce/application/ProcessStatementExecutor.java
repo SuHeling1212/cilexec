@@ -235,6 +235,9 @@ public final class ProcessStatementExecutor implements ClaimedProcessHandler {
             Program committedProgram = program;
             Continuation previousForPersistence = current.continuation();
             long sliceStarted = System.nanoTime();
+            DebugTrace trace = DebugTrace.read(current.continuation());
+            int debugLine = ProcessDebug.request(current.continuation());
+            boolean debugStop = false;
             for (int executed = 0; executed < MAX_STEPS_PER_SLICE; executed++) {
                 boolean persistentBefore = inPersistentFunction(compiled, continuation);
                 step = statementRuntime.executeOne(compiled, continuation);
@@ -262,6 +265,13 @@ public final class ProcessStatementExecutor implements ClaimedProcessHandler {
                     return PostCommitSignal.NONE;
                 }
                 deliverPendingTerminalInput(transaction, current, continuation, now);
+                if (debugLine == 0 || (debugLine > 0 &&
+                        ProcessDebug.line(compiled, continuation.programCounter()) == debugLine)
+                        || (!trace.points().isEmpty() && trace.hit(
+                                ProcessDebug.line(compiled, continuation.programCounter()), continuation))) {
+                    debugStop = true;
+                    break;
+                }
                 if (persistentBefore || inPersistentFunction(compiled, continuation)
                         || sliceBoundary(step, continuation)
                         || System.nanoTime() - sliceStarted >= MAX_SLICE_NANOS) {
@@ -274,6 +284,15 @@ public final class ProcessStatementExecutor implements ClaimedProcessHandler {
             persisted = withPackageBindings(persisted,
                     transaction.packages().findProcessBindings(current.identity().processUid()));
             CilProcess.Status target = targetStatus(step, continuation, terminalProcess);
+            if (debugLine >= 0 && (debugStop || target != CilProcess.Status.READY
+                    || committedProgram != program)) {
+                persisted = ProcessDebug.clear(persisted);
+            }
+            if (debugStop && target == CilProcess.Status.READY) {
+                target = CilProcess.Status.PAUSED;
+                persisted = trace.recordStop(ProcessDebug.line(compiled, continuation.programCounter()),
+                        continuation).write(persisted);
+            }
             CilProcess committed = current.commitStatement(persisted, target,
                     current.stateVersion(), claim.executionEpoch(), now);
 

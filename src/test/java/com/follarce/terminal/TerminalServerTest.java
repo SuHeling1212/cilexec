@@ -125,6 +125,37 @@ class TerminalServerTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("try") // Server close before client EOF is the behavior under test.
+    void shutdownDoesNotInterruptForegroundButClientDisconnectDoes() throws Exception {
+        for (boolean stopServer : new boolean[]{false, true}) {
+            int port;
+            try (ServerSocket probe = new ServerSocket(0)) { port = probe.getLocalPort(); }
+            var local = UserAccount.active(UUID.randomUUID(), "local", Instant.now());
+            var bound = new CompletableFuture<Boolean>();
+            var interrupted = new CompletableFuture<Boolean>();
+            try (var server = new TerminalServer(port, access(local), user -> new TerminalControl() {
+                @Override public String execute(ShellCommand command) { return ""; }
+                @Override public String terminalRestoreSequence() { bound.complete(true); return ""; }
+                @Override public boolean interruptForeground() { interrupted.complete(true); return true; }
+            }, "local")) {
+                server.start();
+                try (var client = new Socket("127.0.0.1",port)) {
+                    client.getOutputStream().write(("\0M INTERACTIVE test\nlogin\nlocal\npassword123\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                    assertTrue(bound.get(3,TimeUnit.SECONDS));
+                    if (stopServer) {
+                        server.close();
+                        assertEquals(false,interrupted.isDone());
+                    } else {
+                        client.shutdownOutput();
+                        assertTrue(interrupted.get(3,TimeUnit.SECONDS));
+                    }
+                }
+            }
+        }
+    }
+
     private static String session(int port, String username, int height, int width) {
         return session(port, username, height, width, "");
     }

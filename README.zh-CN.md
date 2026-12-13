@@ -132,6 +132,8 @@ mvn verify                # 本地完整验证；外部 PostgreSQL 测试需显�
 
 ## 文档
 
+- [FCL 在线与离线调试器](docs/fcl-debugger.md)
+
 - [FCL 函数与对象参考](docs/fcl-function-reference.zh-CN.md) · [English](docs/fcl-function-reference.md)
 - [FCL 0.0.5 对象指南](docs/fcl-object-oriented-guide.zh-CN.md) · [English](docs/fcl-object-oriented-guide.md)
 - [FCL 0.0.4 参考（历史）](docs/fcl-function-reference-004.md)

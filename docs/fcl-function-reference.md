@@ -137,6 +137,11 @@ rolls back the whole uncommitted slice, which may then replay from the preceding
 - **Top-level return.** `return` is legal at the top level, and its value becomes the program
   result. REPL submissions and the `package.run` wrapper rely on this.
 - **Volatile functions.** Declare a top-level pure calculation with `volatile func name(args) { ... }`.
+  Only volatile functions are eligible for JVM compilation. The backend lowers control flow,
+  arithmetic and selected index reads and delegates other expressions to the evaluator.
+  Unsupported bodies (including exception handlers, mixed calls or programs with classes)
+  stay interpreted. Set -Dcilexec.volatile.interpret=true on the runtime JVM to opt out.
+  Ordinary and persistent functions always use the interpreter.
   Its call runs to completion in disposable interpreter state within the caller's current
   execution slice. Its arguments are copied in and its return value is copied out; local
   variables and intermediate steps are never checkpointed. It may call pure FCL functions and
@@ -386,6 +391,8 @@ if child != 0 {
 | --- | --- |
 | `process.find(pid)` | Requires the process-control capability (own or any, or administrator). Returns a `Process` bound to the process UID, not to the reusable public PID. |
 | `Process.status()` | Returns the current status name. |
+| `Process.debug()`, `step()`, `runTo(line)` | Inspect a paused durable process, schedule a single step or run to the next visit to a line. Same-owner administrators only. Check status in a later transaction. Interactive roots are excluded. |
+| `breakAt(line)`, `breakIf(line, name, op, value)`, `clearBreak(line)`, `breakpoints()`, `history()`, `clearHistory()` | Persistent and conditional breakpoints, read-only stop history and cleanup for paused processes. Same debug permissions. |
 | `Process.wait()` | If the target already ended, returns `{pid, status}` immediately; otherwise suspends the caller and returns that map when the process ends. |
 | `Process.pause()` / `Process.continue()` | Pauses/resumes a controllable process and returns whether the transition happened. A RUNNING process cannot change its own scheduler state. |
 | `Process.kill()` | Terminates the target. Killing yourself is equivalent to `util.exit()` and returns `true`. |

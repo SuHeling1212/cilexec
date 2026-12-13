@@ -93,3 +93,20 @@ The recorded V001–V005 migrations remain unchanged.
 Build and run instructions are in the [root README](../README.md).
 Operational backup and restore instructions are in the
 [runbook](production-backup-restore.md).
+
+### Disposable JVM code
+
+FclVolatileCompiler runs only at the FclVolatileFunction boundary. A weak program-keyed
+cache contains hidden JVM classes and immutable expression sites. Code generation uses
+the JDK class-file API. There is no generated Java source or dependency on javac at runtime.
+Unsupported bodies fall back before invocation. Generated loops charge the original semantic
+step budget and check interruption and elapsed time. No native stack, method handle or
+generated class is serialized. FCLB, continuation encoding, scheduler slices and durable
+transaction boundaries remain unchanged. A volatile call can be retried after rollback.
+
+Compiled volatile calls share an internal pure registry. No replay bookkeeping is required
+inside a non-suspending compiled frame. Literal util.fromJson results (1024–262144 UTF-16
+code units) are cached per compiled call site and deep-copied on read. Namespace shadowing
+bypasses that optimization. Simple reads may borrow a container until a side-effect-free
+index selects a copied element. Ordinary and persistent functions retain interpreter
+checkpoint handling. Unlinked names bypass cycle detection in FclScope.

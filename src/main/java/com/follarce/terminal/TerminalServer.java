@@ -215,7 +215,10 @@ public final class TerminalServer implements AutoCloseable {
                 return control == null ? Long.MAX_VALUE
                         : control.idleRemainingNanos(idleDisconnectNanos);
             });
-            transport.onDisconnect(transport::interruptForeground);
+            // A server-initiated shutdown must leave the durable foreground task resumable.
+            transport.onDisconnect(() -> {
+                if (running.get()) transport.interruptForeground();
+            });
             TerminalInput input = TerminalInput.remoteRaw(transport, transport::width);
             new TerminalAccessConsole(input, output, access, account -> {
                         TerminalControl control = interactiveControls.apply(account,

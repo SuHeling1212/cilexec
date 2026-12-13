@@ -14,6 +14,7 @@ import com.follarce.domain.program.Program;
 import com.follarce.domain.timer.ProcessTimer;
 import com.follarce.ipc.IpcService;
 import com.follarce.domain.vfs.VfsNode;
+import com.follarce.fcl.DebugCondition;
 import com.follarce.fcl.FclContinuation;
 import com.follarce.fcl.FclContinuationCodec;
 import com.follarce.fcl.FclFunctionRegistry;
@@ -94,7 +95,8 @@ final class FclProcessRuntimeFunctions extends FclVfsRuntimeSupport {
                     childRuntime.clearWait();
                     Continuation childContinuation = new FclPersistenceBridge(
                             new FclContinuationCodec()).persist(childUid, program,
-                            process.continuation(), childRuntime);
+                            ProcessDebug.clear(process.continuation()), childRuntime);
+                    childContinuation = DebugTrace.reset(childContinuation);
                     CilProcess child = new CilProcess(new ProcessIdentity(childUid, childPid),
                             process.ownerId(), CilProcess.Status.READY, 0, 0, childContinuation,
                             Optional.of(process.identity().processUid()), now, now);
@@ -166,6 +168,18 @@ final class FclProcessRuntimeFunctions extends FclVfsRuntimeSupport {
             arity(args, 0, "process.clearFinished");
             return removeFinishedProcesses(args);
         });
+        for (String method : List.of("debug", "step", "runTo", "breakAt", "breakIf",
+                "clearBreak", "breakpoints", "history", "clearHistory")) {
+            registry.registerMethod("Process", method, (args, invocation) -> {
+                arity(args.subList(1, args.size()), switch (method) {
+                    case "runTo", "breakAt", "clearBreak" -> 1;
+                    case "breakIf" -> 4;
+                    default -> 0;
+                }, "Process." + method);
+                CilProcess target = processForHandle((FclSystemHandle) args.getFirst());
+                return debug(target, method, args);
+            });
+        }
         registry.registerMethod("Process", "status", (args, invocation) -> {
             arity(args.subList(1, args.size()), 0, "Process.status");
             return processForHandle((FclSystemHandle) args.getFirst()).status().name();
@@ -193,6 +207,93 @@ final class FclProcessRuntimeFunctions extends FclVfsRuntimeSupport {
         for (String name : List.of("kill", "pause", "continue", "waitPID", "removeFinished")) {
             registry.internalize("process." + name);
         }
+    }
+
+    private Object debug(CilProcess target, String method, List<Object> args) {
+        if (!isAdministrator() || !target.ownerId().equals(process.ownerId())) {
+            throw new SecurityException("Debugging requires an administrator and same-owner target");
+        }
+        if (target.status() != CilProcess.Status.PAUSED || target.identity().equals(process.identity())) {
+            throw new FclRuntimeException("Pause another process before debugging");
+        }
+        var saved = target.continuation();
+        var bridge = new FclPersistenceBridge(codec);
+        var state = bridge.restore(saved);
+        if (InteractiveProcessState.isInteractive(state)) {
+            throw new FclRuntimeException("Interactive terminal roots cannot be debugged");
+        }
+        var executable = transaction.programs().findById(saved.programId()).orElseThrow();
+        FclPersistenceBridge.ensureProgramIdentity(executable, saved);
+        var loader = new FclProgramLoader(new com.follarce.fcl.FclProgramCodec());
+        var compiled = loader.linkPackages(transaction, target,
+                loader.loadProgram(transaction, executable), executable);
+        UUID uid = target.identity().processUid();
+        DebugTrace trace = DebugTrace.read(saved);
+        if (method.equals("breakpoints") || method.equals("history")) {
+            audit("process.debug", uid, Map.of("operation", method));
+            return method.equals("history") ? trace.history() : trace.list();
+        }
+        if (method.equals("debug")) {
+            audit("process.debug", uid, Map.of("operation", method));
+            return Map.of("pc", (long) state.programCounter(),
+                    "line", (long) ProcessDebug.line(compiled, state.programCounter()),
+                    "stack", state.callStack().stream().map(f -> f.functionName()
+                            + " returnPc=" + f.returnPointer()).toList(),
+                    "locals", visibleValues(state.scope()), "globals", visibleValues(state.globalScope()),
+                    "waitKind", state.waitState().kind().name());
+        }
+        if (!saved.globalVariables().containsKey(FclPersistenceBridge.ENVELOPE_KEY)) {
+            saved = bridge.persist(uid, executable, saved, state);
+        }
+        if (method.equals("clearHistory") || method.equals("breakAt")
+                || method.equals("breakIf") || method.equals("clearBreak")) {
+            if (method.equals("clearHistory")) {
+                trace = new DebugTrace(trace.points(), List.of());
+            } else {
+                long point = integer(args.get(1), "breakpoint line");
+                if (point < 1 || compiled.instructions().stream().noneMatch(x -> x.line() == point)) {
+                    throw new FclRuntimeException("No instruction at line " + point);
+                }
+                trace = trace.edit((int) point, switch (method) {
+                    case "clearBreak" -> null;
+                    case "breakIf" -> DebugCondition.of(string(args.get(2), "variable"),
+                            string(args.get(3), "operator"), args.get(4));
+                    default -> new DebugCondition("", "", "");
+                });
+            }
+            var updated = target.commitStatement(trace.write(saved), CilProcess.Status.PAUSED,
+                    target.stateVersion(), target.executionEpoch(), now);
+            requireUpdated(transaction.processes().update(updated, target.stateVersion(),
+                    target.executionEpoch()), "Process." + method);
+            audit("process.debug", uid, Map.of("operation", method));
+            return true;
+        }
+        if (saved.waitState().isPresent() || state.halted()) {
+            throw new FclRuntimeException("Cannot step a waiting or halted process");
+        }
+        long line = method.equals("step") ? 0 : integer(args.get(1), "runTo line");
+        if (method.equals("runTo") && (line < 1 ||
+                compiled.instructions().stream().noneMatch(x -> x.line() == line))) {
+            throw new FclRuntimeException("No instruction at line " + line);
+        }
+        var ready = target.commitStatement(ProcessDebug.arm(saved, (int) line), CilProcess.Status.READY,
+                target.stateVersion(), target.executionEpoch(), now);
+        requireUpdated(transaction.processes().update(ready, target.stateVersion(),
+                target.executionEpoch()), "Process." + method);
+        transaction.scheduler().enqueue(new com.follarce.domain.scheduler.SchedulerQueueEntry(
+                uid, now, now, com.follarce.domain.scheduler.SchedulerQueueEntry.Status.READY));
+        audit("process.debug", uid, Map.of("operation", method, "line", Long.toString(line)));
+        return true;
+    }
+
+    private static Map<String, String> visibleValues(FclScope scope) {
+        Map<String, String> result = new java.util.LinkedHashMap<>();
+        scope.values().forEach((name, value) -> {
+            if (!name.startsWith("cilexec.") && !name.startsWith("\u0001")) {
+                result.put(name, String.valueOf(value));
+            }
+        });
+        return result;
     }
 
     private CilProcess processForHandle(FclSystemHandle handle) {

@@ -30,9 +30,16 @@ final class FclExpressionEvaluator {
     private final FclProgram program;
     private final FclFunctionRegistry functions;
     private final FclContinuation continuation;
+    private final boolean disposable;
 
     FclExpressionEvaluator(FclProgram program, FclFunctionRegistry functions,
                            FclContinuation continuation) {
+        this(program, functions, continuation, false);
+    }
+
+    FclExpressionEvaluator(FclProgram program, FclFunctionRegistry functions,
+                           FclContinuation continuation, boolean disposable) {
+        this.disposable = disposable;
         this.program = program;
         this.functions = functions;
         this.continuation = continuation;
@@ -85,6 +92,11 @@ final class FclExpressionEvaluator {
             return FclValues.binary(binary.operator(), left, evaluate(binary.right()));
         }
         if (expression instanceof FclExpression.Index index) {
+            if (disposable && index.target() instanceof FclExpression.Variable v
+                    && !v.name().contains(".") && (index.index() instanceof FclExpression.Literal
+                    || index.index() instanceof FclExpression.Variable)) {
+                return FclValues.index(continuation.scope().get(v.name()), evaluate(index.index()));
+            }
             return FclValues.index(evaluate(index.target()), evaluate(index.index()));
         }
         if (expression instanceof FclExpression.Member member) {
@@ -262,6 +274,8 @@ final class FclExpressionEvaluator {
     }
 
     private void recordResult(long expressionId, Object value) {
+        // Only compiled, non-suspending, pure calls can omit replay bookkeeping.
+        if (disposable) return;
         FclContinuation.PendingStatement current = continuation.pendingStatement();
         if (current == null) {
             current = new FclContinuation.PendingStatement(continuation.programCounter());

@@ -47,3 +47,6 @@ build/windows-repack/
 # extension
 fcl-vscode/.codewhale/
 fcl-vscode/
+
+# Local debugger snapshots can contain private variables
+*.fcl.debug.json

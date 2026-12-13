@@ -301,7 +301,7 @@ abstract class FclRuntimeFunctionSupport {
         CilProcess changed;
         if (pause) {
             if (target.status() == CilProcess.Status.PAUSED || target.isTerminal()) return false;
-            changed = target.transitionTo(CilProcess.Status.PAUSED, now);
+            changed = ProcessDebug.pause(target, now);
             transaction.scheduler().release(target.identity().processUid(), target.executionEpoch());
         } else {
             if (target.status() != CilProcess.Status.PAUSED) return false;

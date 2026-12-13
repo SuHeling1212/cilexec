@@ -188,6 +188,8 @@ Normal development uses `mvn test` and a standalone JAR smoke test in a fresh di
 
 ## Documentation
 
+- [Online and offline FCL debugger](docs/fcl-debugger.md)
+
 - [FCL function & object reference](docs/fcl-function-reference.md) · [中文](docs/fcl-function-reference.zh-CN.md)
 - [FCL 0.0.5 object guide](docs/fcl-object-oriented-guide.md) · [中文](docs/fcl-object-oriented-guide.zh-CN.md)
 - [FCL 0.0.4 reference (historical)](docs/fcl-function-reference-004.md)

@@ -192,7 +192,7 @@ uses a capability that was not declared. The audit covers the following mapping:
 | `util.input`, `io.input`, `io.readKey`, `io.readChar` | `terminal.raw_input` |
 | `market.configure`, `market.update`, `market.download`, `market.install` | `package.manage` |
 | `packageData.current` and private `PackageSpace.*` methods, `Package.data()` data-space methods | `package.data` |
-| `process.find` and `Process.status/wait/pause/continue/kill/send/removeFinished`, `process.exec` | `process.control` |
+| `process.find` and `Process.status/wait/pause/continue/kill/send/removeFinished/debug/step/runTo/breakAt/breakIf/clearBreak/breakpoints/history/clearHistory`, `process.exec` | `process.control` |
 | `user.find`, `user.list` and `User.info/disable/remove`, `program.find`, `terminal.find` | `system.admin` |
 
 Query-only market functions (`market.origin`, `market.search`, `market.info`, `market.list`,
