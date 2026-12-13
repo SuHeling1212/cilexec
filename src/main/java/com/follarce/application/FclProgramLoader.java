@@ -47,6 +47,9 @@ final class FclProgramLoader {
     private final FclProgramCodec programCodec;
     private final BoundedCache<ObjectHash, FclProgram> programCache = new BoundedCache<>(128);
     private final BoundedCache<ObjectHash, CachedPackage> packageCache = new BoundedCache<>(64);
+    // Stable program identity lets compiled volatile bodies survive slice boundaries.
+    private record LinkKey(FclProgram base, List<FclProgramLinker.Module> modules) { }
+    private final BoundedCache<LinkKey, FclProgram> linkedPrograms = new BoundedCache<>(32);
     private final FclProgramLinker programLinker = new FclProgramLinker();
 
     FclProgramLoader(FclProgramCodec programCodec) {
@@ -127,7 +130,10 @@ final class FclProgramLoader {
             linkDependencies(transaction, process, program, descriptor, reader, modules,
                     visiting, new LinkedHashSet<>());
         }
-        return programLinker.link(base, List.copyOf(modules.values()));
+        if (modules.isEmpty()) return base;
+        // Resolve pins and authorize dependencies before looking up any linked program.
+        LinkKey key = new LinkKey(base, List.copyOf(modules.values()));
+        return linkedPrograms.get(key, () -> programLinker.link(base, key.modules()));
     }
 
     private void linkDependencies(

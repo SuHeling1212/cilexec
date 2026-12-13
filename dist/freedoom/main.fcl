@@ -329,7 +329,8 @@ func startGame() {
     items = array.insert(items,1,[-277,319,2])
     return {x:p[0],y:p[1],angle:p[2],area:p[3],eye:db[2][p[3]][0]+41,items:items,open:false,tick:0,hp:100,kills:0,flash:false,hurt:false,paused:false,won:false,ascii:false,live:false}
 }
-func trace(sec,x,y,id,dx,dy,walk,unlock) {
+volatile func trace(x,y,id,dx,dy,walk,unlock) {
+    sec = level()[2]
     limit = 0
     count = 0
     while count < 32 {
@@ -368,7 +369,7 @@ func trace(sec,x,y,id,dx,dy,walk,unlock) {
     }
     return -1
 }
-func update(g,key,sec) {
+func update(g,key) {
     if key == "r" { return startGame() }
     if key == "p" { g["paused"] = !g["paused"] }
     if key == "m" {
@@ -395,13 +396,13 @@ func update(g,key,sec) {
         dy = math.round(v*48/1024)
     }
     if dx != 0 or dy != 0 {
-        n = trace(sec,g["x"],g["y"],g["area"],dx,dy,true,g["open"])
+        n = trace(g["x"],g["y"],g["area"],dx,dy,true,g["open"])
         if n == -2 { g["won"] = true }
         if n >= 0 and key != "f" {
             g["x"] = g["x"]+dx
             g["y"] = g["y"]+dy
             g["area"] = n
-            g["eye"] = sec[n][0]+41
+            g["eye"] = level()[2][n][0]+41
         }
     }
     g["tick"] = g["tick"]+1
@@ -416,7 +417,7 @@ func update(g,key,sec) {
         dy = ob[1]-g["y"]
         d = dx*dx+dy*dy
         if ob[2] < 0 and d < 1024 and g["hp"] < 100 {
-            if trace(sec,g["x"],g["y"],g["area"],dx,dy,false,g["open"]) >= 0 {
+            if trace(g["x"],g["y"],g["area"],dx,dy,false,g["open"]) >= 0 {
                 g["hp"] = math.min(100,g["hp"]+25)
                 g["items"][i][2] = 0
             }
@@ -424,7 +425,7 @@ func update(g,key,sec) {
         if ob[2] > 0 {
             aim = g["flash"] and dx*u+dy*v > 0 and math.abs(dx*v-dy*u) < 22528 and d < nearest
             if d < 160000 or aim {
-                area = trace(sec,g["x"],g["y"],g["area"],dx,dy,false,g["open"])
+                area = trace(g["x"],g["y"],g["area"],dx,dy,false,g["open"])
                 if area >= 0 {
                     if aim {
                         nearest = d
@@ -449,7 +450,7 @@ func update(g,key,sec) {
                             mx = math.round(mx/3)
                             my = math.round(my/3)
                         }
-                        if trace(sec,ob[0],ob[1],area,mx,my,true,g["open"]) >= 0 {
+                        if trace(ob[0],ob[1],area,mx,my,true,g["open"]) >= 0 {
                             g["items"][i][0] = ob[0]+mx
                             g["items"][i][1] = ob[1]+my
                         }
@@ -491,7 +492,6 @@ volatile func betweenFrames(previous,g,elapsed) {
 
 func play() {
     g = startGame()
-    sec = level()[2]
     term.render(term.alternate(true)+term.hideCursor()+term.clear())
     dirty = true
     refresh = true
@@ -523,7 +523,7 @@ func play() {
             }
             if now >= nextStep {
                 previous = g
-                g = update(g,pending,sec)
+                g = update(g,pending)
                 pending = ""
                 nextStep = nextStep+100
                 if g["tick"]%10 == 0 { refresh = true }
@@ -582,7 +582,7 @@ func play() {
         }
         if key == "t" or key == "p" or key == "r" or key == "m" {
             if key == "t" { g["live"] = !g["live"] }
-            else { g = update(g,key,sec) }
+            else { g = update(g,key) }
             if key != "m" {
                 nextStep = 0
                 pending = ""
@@ -596,7 +596,7 @@ func play() {
                 pending = key
             }
         } else {
-            g = update(g,key,sec)
+            g = update(g,key)
             dirty = true
             refresh = g["tick"]%30 == 0
         }

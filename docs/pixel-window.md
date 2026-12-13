@@ -21,7 +21,7 @@ CILPX 是随终端字节流传递的绘图协议。旧程序通过 term.render()
 默认 JAR 在启动或登录时自动安装该包。登录后逐行执行，无需手动导入数据库。若软件包经过修改，请使用实际的数据库文件 SHA-256。
 
 ```fcl
-import "ccdb87043506406a87581ccfe4d5be10e533e08187da0fb0d5ff8a1e72138d47" as "doom"
+import "6513f84dbb96660ce03fdd806671fc51f1a50bf2d079ae8f0e0f03f397c5e5e1" as "doom"
 doom.play()
 ```
 
