@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Installs the two bundled applications once per user from shared immutable package bytes. */
+/** Installs the bundled applications once per user from shared immutable package bytes. */
 public final class BundledPackageService {
     private static final List<Bundled> PACKAGES = load();
     private final JdbcTransactionExecutor transactions;
@@ -90,7 +90,7 @@ public final class BundledPackageService {
 
     private static List<Bundled> load() {
         List<Bundled> packages = new ArrayList<>();
-        for (String name : List.of("snake", "editor")) {
+        for (String name : List.of("snake", "editor", "freedoom")) {
             String resource = "/bundled-packages/" + name + ".db";
             try (var input = BundledPackageService.class.getResourceAsStream(resource)) {
                 if (input == null) throw new IllegalStateException("Missing " + resource);
