@@ -23,9 +23,10 @@ jobs:
         shell: python
         run: |
           import subprocess, time, pathlib
+          pathlib.Path('pg-log.xml').write_text('<configuration><appender name="console" class="ch.qos.logback.core.ConsoleAppender"><encoder><pattern>%msg%n</pattern></encoder></appender><logger name="io.zonky" level="DEBUG"/><root level="WARN"><appender-ref ref="console"/></root></configuration>')
           log = pathlib.Path('startup.log')
           with log.open('wb') as out:
-              p = subprocess.Popen(['java','-jar','target/cilexec-app.jar'], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
+              p = subprocess.Popen(['java','-Dlogback.configurationFile=pg-log.xml','-jar','target/cilexec-app.jar'], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
               try:
                   for _ in range(240):
                       if p.poll() is not None:
