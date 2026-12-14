@@ -11,6 +11,7 @@ if errorlevel 8 goto fail
 copy /b "%SRC%cilexec-app.jar" "%RUN%\cilexec-app.jar" >nul || goto fail
 cd /d "%RUN%" || goto fail
 set "PATH=%RUN%\jdk\bin;%PATH%"
+set "PGCTLTIMEOUT=120"
 "%RUN%\jdk\bin\java.exe" --enable-native-access=ALL-UNNAMED "-Dcilexec.data=%SRC%cilexec-data" -jar "%RUN%\cilexec-app.jar"
 set "RESULT=%ERRORLEVEL%"
 cd /d "%LOCALAPPDATA%\CilExec" || goto fail

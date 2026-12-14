@@ -56,6 +56,10 @@ final class LocalPostgres implements AutoCloseable {
             for (String role : SERVICE_ROLES) passwords.put(role, randomPassword());
             passwords.put("postgres", randomPassword());
             Instant startupStarted = Instant.now();
+            boolean windows = java.io.File.separatorChar == '\\';
+            // Use the local temp directory so removal of the data volume cannot
+            // take the native startup diagnostics with it.
+            Path nativeLog = windows ? Files.createTempFile("cilexec-postgres-", ".log") : null;
             EmbeddedPostgres postgres;
             try {
                 var builder = EmbeddedPostgres.builder()
@@ -63,7 +67,7 @@ final class LocalPostgres implements AutoCloseable {
                     .setOverrideWorkingDirectory(runtime.resolve("bin").toFile())
                     .setCleanDataDirectory(false)
                     .setRegisterShutdownHook(false)
-                    .setPGStartupWait(Duration.ofSeconds(30))
+                    .setPGStartupWait(Duration.ofSeconds(windows ? 120 : 30))
                     // Zonky constructs its own JDBC data sources with a hard-coded "localhost".
                     // Route those private connections to IPv4 loopback without DNS lookup.
                     .setConnectConfig("socketFactory", LocalPostgresSocketFactory.class.getName())
@@ -72,6 +76,9 @@ final class LocalPostgres implements AutoCloseable {
                     .setServerConfig("fsync", "on")
                     .setServerConfig("synchronous_commit", "on")
                     .setDataDirectoryCustomizer(data -> writeHba(data.toPath(), true));
+                if (nativeLog != null) {
+                    builder.setOutputRedirector(ProcessBuilder.Redirect.appendTo(nativeLog.toFile()));
+                }
                 try {
                     postgres = builder.start();
                 } catch (IllegalStateException failure) {
@@ -83,6 +90,9 @@ final class LocalPostgres implements AutoCloseable {
                     postgres = builder.start();
                 }
             } catch (IOException | RuntimeException failure) {
+                if (nativeLog != null) {
+                    System.err.println("PostgreSQL startup failed. Native log: " + nativeLog);
+                }
                 stopPostmasterFromFailedStart(directory.resolve("postgres"), startupStarted, failure);
                 throw failure;
             }
