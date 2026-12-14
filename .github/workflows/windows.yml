@@ -1,0 +1,52 @@
+name: Windows embedded PostgreSQL
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+      - run: mvn -B -ntp -DskipTests package
+      - run: Set-Culture zh-CN
+      - name: Start packaged CilExec
+        shell: python
+        run: |
+          import subprocess, time, pathlib
+          log = pathlib.Path('startup.log')
+          with log.open('wb') as out:
+              p = subprocess.Popen(['java','-jar','target/cilexec-app.jar'], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
+              try:
+                  for _ in range(240):
+                      if p.poll() is not None:
+                          raise SystemExit(f'Exited with {p.returncode}')
+                      if b'CilExec terminal ready' in log.read_bytes():
+                          break
+                      time.sleep(.5)
+                  else:
+                      raise SystemExit('Startup timed out')
+              finally:
+                  if p.poll() is None:
+                      subprocess.run(['taskkill','/T','/F','/PID',str(p.pid)])
+                  print(log.read_text(errors='replace'))
+      - name: Check native binaries and default locale
+        if: always()
+        run: |
+          Get-Culture
+          $db = Get-ChildItem target/cilexec-data/bin -Recurse -Filter initdb.exe | Select-Object -First 1
+          if (!$db) { throw 'No extracted initdb' }
+          & $db.FullName -A trust -U postgres -D "$env:RUNNER_TEMP/db-default" -E UTF-8
+          $code = $LASTEXITCODE
+          Write-Host "initdb exit $code"
+          & $db.FullName -A trust -U postgres -D "$env:RUNNER_TEMP/db-c" -E UTF-8 --locale=C
+          if ($LASTEXITCODE -ne 0 -or $code -ne 0) { throw 'initdb failed' }
