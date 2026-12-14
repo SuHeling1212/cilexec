@@ -225,9 +225,25 @@ public final class DatabaseTerminalControl implements TerminalControl {
     // Consume the exact key wait observed by await(). Its timer can fire before
     // the next console iteration. TerminalService queues keys across that gap.
     private AttachedInputMode pendingKeyMode;
+    private boolean firstInputAfterLogin = true;
 
     @Override
     public AttachedInputMode attachedInputMode() {
+        // A restored foreground process can be between readKey calls. Entering the
+        // blocking shell reader there would discard every subsequent window event.
+        if (firstInputAfterLogin) {
+            firstInputAfterLogin = false;
+            if (pendingKeyMode == null) {
+                var restored = repl.active(user.userId(), sessionId);
+                if (restored.isPresent()) {
+                    var task = restored.orElseThrow();
+                    if (acceptsInput(task)) return inputMode(task);
+                    if (!terminal(task.status()) && task.status() != CilProcess.Status.PAUSED) {
+                        await(task.pid());
+                    }
+                }
+            }
+        }
         if (pendingKeyMode != null) {
             AttachedInputMode mode = pendingKeyMode;
             pendingKeyMode = null;
@@ -235,10 +251,13 @@ public final class DatabaseTerminalControl implements TerminalControl {
         }
         return repl.active(user.userId(), sessionId)
                 .filter(DatabaseTerminalControl::acceptsInput)
-                .map(snapshot -> snapshot.coalesceTextInput()
-                        ? AttachedInputMode.KEY_BATCH
-                        : snapshot.keyInput() ? AttachedInputMode.KEY : AttachedInputMode.LINE)
+                .map(DatabaseTerminalControl::inputMode)
                 .orElse(AttachedInputMode.NONE);
+    }
+
+    private static AttachedInputMode inputMode(TerminalReplService.Snapshot snapshot) {
+        return snapshot.coalesceTextInput() ? AttachedInputMode.KEY_BATCH
+                : snapshot.keyInput() ? AttachedInputMode.KEY : AttachedInputMode.LINE;
     }
 
     @Override
