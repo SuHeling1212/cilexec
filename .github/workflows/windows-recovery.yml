@@ -1,0 +1,24 @@
+name: Windows removable disk recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['tools/windows/recovery.py', '.github/workflows/windows-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+      - run: mvn -B -ntp -DskipTests package
+      - run: Set-Culture zh-CN
+      - run: python -u tools/windows/recovery.py
