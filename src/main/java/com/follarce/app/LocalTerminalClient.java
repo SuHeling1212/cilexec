@@ -19,8 +19,6 @@ final class LocalTerminalClient {
     }
 
     static void attach(int port) {
-        // Windows Console supplies line input itself and has no stty command. The
-        // protocol remains the same; terminal sizing uses the server's default.
         boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
                 .contains("windows");
         String saved = windows ? null : terminalCommand("-g").trim();
@@ -33,6 +31,7 @@ final class LocalTerminalClient {
             remoteOutput.write("\0M INTERACTIVE\n".getBytes(StandardCharsets.US_ASCII));
             remoteOutput.flush();
             if (!windows) terminalCommand("raw", "-echo");
+            WindowsConsole win = windows ? new WindowsConsole() : null;
             try {
                 System.out.write(RESET);
                 System.out.flush();
@@ -41,7 +40,7 @@ final class LocalTerminalClient {
                 Thread output = Thread.ofVirtual().name("cilexec-local-terminal-output")
                         .start(() -> {
                             try {
-                                copyOutput(remoteInput, remoteOutput);
+                                copyOutput(remoteInput, remoteOutput, win);
                             } catch (IOException ignored) {
                                 // Closing the terminal socket ends this attachment only.
                             } finally {
@@ -49,24 +48,13 @@ final class LocalTerminalClient {
                             }
                         });
                 if (windows) {
-                    Thread.ofVirtual().name("cilexec-windows-terminal-input").start(() -> {
+                    Thread.ofPlatform().daemon().name("cilexec-windows-terminal-input").start(() -> {
                         try {
-                            java.io.Console console = System.console();
-                            java.io.BufferedReader fallback = console == null
-                                    ? new java.io.BufferedReader(new java.io.InputStreamReader(
-                                    System.in, StandardCharsets.UTF_8)) : null;
-                            while (connected.get()) {
-                                String line = console == null ? fallback.readLine()
-                                        : console.readLine();
-                                if (line == null) {
-                                    socket.shutdownOutput();
-                                    break;
-                                }
-                                remoteOutput.write((line + "\n").getBytes(StandardCharsets.UTF_8));
-                                remoteOutput.flush();
-                            }
-                        } catch (IOException ignored) {
-                            // A remote disconnect ends this attachment only.
+                            win.pump(remoteOutput);
+                        } catch (IOException | IllegalStateException failure) {
+                            if (connected.get()) System.err.println("Windows console input disconnected");
+                        } finally {
+                            try { socket.shutdownOutput(); } catch (IOException ignored) { }
                         }
                     });
                     output.join();
@@ -103,7 +91,8 @@ final class LocalTerminalClient {
             } finally {
                 System.out.write(RESET);
                 System.out.flush();
-                if (!windows) terminalCommand(saved);
+                if (win != null) win.close();
+                else terminalCommand(saved);
             }
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot attach local terminal on port " + port,
@@ -132,7 +121,7 @@ final class LocalTerminalClient {
         }
     }
 
-    private static void copyOutput(InputStream remote, java.io.OutputStream keys) throws IOException {
+    private static void copyOutput(InputStream remote, java.io.OutputStream keys, WindowsConsole win) throws IOException {
         var reader = new java.io.InputStreamReader(remote, StandardCharsets.UTF_8);
         char[] buffer = new char[16384];
         boolean previousWasReturn = false;
@@ -148,6 +137,7 @@ final class LocalTerminalClient {
                     text.append(value);
                     previousWasReturn = value == '\r';
                 }
+                if (win != null) { win.write(text.toString()); continue; }
                 System.out.write(text.toString().getBytes(StandardCharsets.UTF_8));
                 System.out.flush();
             }

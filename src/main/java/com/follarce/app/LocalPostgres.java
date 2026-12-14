@@ -38,7 +38,9 @@ final class LocalPostgres implements AutoCloseable {
 
     static LocalPostgres start() {
         try {
-            Path directory = jarDirectory().resolve("cilexec-data");
+            Path runtime = jarDirectory().resolve("cilexec-data");
+            Path directory = Path.of(System.getProperty("cilexec.data", runtime.toString()))
+                    .toAbsolutePath().normalize();
             boolean existingDatabase = requireDataFormat(directory);
             requireNoRunningServer(directory);
             Files.createDirectories(directory);
@@ -48,7 +50,7 @@ final class LocalPostgres implements AutoCloseable {
                         java.nio.file.StandardOpenOption.CREATE_NEW);
             }
             // The embedded library otherwise creates and sweeps its working directory in /tmp.
-            System.setProperty("ot.epg.working-dir", directory.resolve("epg").toString());
+            System.setProperty("ot.epg.working-dir", runtime.resolve("epg").toString());
             boolean newDatabase = !existingDatabase;
             Map<String, String> passwords = new HashMap<>();
             for (String role : SERVICE_ROLES) passwords.put(role, randomPassword());
@@ -58,7 +60,7 @@ final class LocalPostgres implements AutoCloseable {
             try {
                 var builder = EmbeddedPostgres.builder()
                     .setDataDirectory(directory.resolve("postgres"))
-                    .setOverrideWorkingDirectory(directory.resolve("bin").toFile())
+                    .setOverrideWorkingDirectory(runtime.resolve("bin").toFile())
                     .setCleanDataDirectory(false)
                     .setRegisterShutdownHook(false)
                     .setPGStartupWait(Duration.ofSeconds(30))
@@ -77,7 +79,7 @@ final class LocalPostgres implements AutoCloseable {
                             || !String.valueOf(failure.getMessage()).contains("\\initdb.exe,")) {
                         throw failure;
                     }
-                    initializeWindowsCluster(directory, failure);
+                    initializeWindowsCluster(directory, runtime, failure);
                     postgres = builder.start();
                 }
             } catch (IOException | RuntimeException failure) {
@@ -100,7 +102,7 @@ final class LocalPostgres implements AutoCloseable {
 
     // Zonky creates PGDATA before initdb. On Windows initdb can fail when
     // changing permissions on that empty directory. Let initdb create it instead.
-    private static void initializeWindowsCluster(Path directory, IllegalStateException original)
+    private static void initializeWindowsCluster(Path directory, Path runtime, IllegalStateException original)
             throws IOException {
         Path data = directory.resolve("postgres");
         if (!Files.isDirectory(data, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw original;
@@ -109,7 +111,7 @@ final class LocalPostgres implements AutoCloseable {
         }
         // Match the extracted archive selected by Zonky, even after an upgrade.
         Path executable;
-        try (var dirs = Files.list(directory.resolve("bin"))) {
+        try (var dirs = Files.list(runtime.resolve("bin"))) {
             executable = dirs.map(dir -> dir.resolve("bin/initdb.exe"))
                     .filter(file -> original.getMessage().startsWith("Process [" + file + ","))
                     .filter(Files::isRegularFile).findFirst().orElseThrow(() -> original);

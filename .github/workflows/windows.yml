@@ -51,3 +51,7 @@ jobs:
           Write-Host "initdb exit $code"
           & $db.FullName -A trust -U postgres -D "$env:RUNNER_TEMP/db-c" -E UTF-8 --locale=C
           if ($LASTEXITCODE -ne 0 -or $code -ne 0) { throw 'initdb failed' }
+      - name: Verify raw keyboard input, disabled echo and mode restoration
+        run: |
+          javac -cp target/classes -d target/classes tools/windows/ConsoleProbe.java
+          python tools/windows/console_probe.py
