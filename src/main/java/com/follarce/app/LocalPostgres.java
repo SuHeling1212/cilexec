@@ -56,7 +56,7 @@ final class LocalPostgres implements AutoCloseable {
             Instant startupStarted = Instant.now();
             EmbeddedPostgres postgres;
             try {
-                postgres = EmbeddedPostgres.builder()
+                var builder = EmbeddedPostgres.builder()
                     .setDataDirectory(directory.resolve("postgres"))
                     .setOverrideWorkingDirectory(directory.resolve("bin").toFile())
                     .setCleanDataDirectory(false)
@@ -69,8 +69,17 @@ final class LocalPostgres implements AutoCloseable {
                     .setServerConfig("unix_socket_directories", "")
                     .setServerConfig("fsync", "on")
                     .setServerConfig("synchronous_commit", "on")
-                    .setDataDirectoryCustomizer(data -> writeHba(data.toPath(), true))
-                    .start();
+                    .setDataDirectoryCustomizer(data -> writeHba(data.toPath(), true));
+                try {
+                    postgres = builder.start();
+                } catch (IllegalStateException failure) {
+                    if (!newDatabase || java.io.File.separatorChar != '\\'
+                            || !String.valueOf(failure.getMessage()).contains("\\initdb.exe,")) {
+                        throw failure;
+                    }
+                    initializeWindowsCluster(directory, failure);
+                    postgres = builder.start();
+                }
             } catch (IOException | RuntimeException failure) {
                 stopPostmasterFromFailedStart(directory.resolve("postgres"), startupStarted, failure);
                 throw failure;
@@ -86,6 +95,36 @@ final class LocalPostgres implements AutoCloseable {
             }
         } catch (IOException | SQLException | URISyntaxException failure) {
             throw new IllegalStateException("Cannot start the local PostgreSQL database beside the JAR", failure);
+        }
+    }
+
+    // Zonky creates PGDATA before initdb. On Windows initdb can fail when
+    // changing permissions on that empty directory. Let initdb create it instead.
+    private static void initializeWindowsCluster(Path directory, IllegalStateException original)
+            throws IOException {
+        Path data = directory.resolve("postgres");
+        if (!Files.isDirectory(data, java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw original;
+        try (var entries = Files.list(data)) {
+            if (entries.findAny().isPresent()) throw original;
+        }
+        // Match the extracted archive selected by Zonky, even after an upgrade.
+        Path executable;
+        try (var dirs = Files.list(directory.resolve("bin"))) {
+            executable = dirs.map(dir -> dir.resolve("bin/initdb.exe"))
+                    .filter(file -> original.getMessage().startsWith("Process [" + file + ","))
+                    .filter(Files::isRegularFile).findFirst().orElseThrow(() -> original);
+        }
+        Files.delete(data); // Only succeeds if the directory is still empty.
+        Process child = new ProcessBuilder(executable.toString(), "-A", "trust", "-U", "postgres",
+                "-D", data.toString(), "-E", "UTF-8", "--locale=C")
+                .inheritIO().start();
+        try {
+            int code = child.waitFor();
+            if (code != 0) throw new IOException("Windows initdb exited with " + code, original);
+        } catch (InterruptedException interrupted) {
+            child.destroyForcibly();
+            Thread.currentThread().interrupt();
+            throw new IOException("Windows initdb interrupted", interrupted);
         }
     }
 
@@ -169,6 +208,7 @@ final class LocalPostgres implements AutoCloseable {
     private static void stopPostmasterFromFailedStart(Path dataDirectory, Instant started,
                                                        Exception failure) {
         try {
+            if (Files.notExists(dataDirectory.resolve("postmaster.pid"))) return;
             java.util.List<String> lines = Files.readAllLines(dataDirectory.resolve("postmaster.pid"));
             if (lines.size() < 2) return;
             long pid = Long.parseLong(lines.getFirst().trim());
