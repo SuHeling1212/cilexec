@@ -1,6 +1,5 @@
 name: Windows 10 guest compatibility
 on:
-  workflow_dispatch:
   push:
     branches: [master]
     paths: ['.github/workflows/win10.yml', 'tools/windows/guest/*']
@@ -8,12 +7,17 @@ permissions:
   contents: read
 jobs:
   guest:
+    if: github.event.head_commit.message == 'Run one authorized isolated Chinese Windows 10 console evaluation'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
       - name: Check VM resources
         run: |
           df -h . /mnt
@@ -21,35 +25,13 @@ jobs:
           ls -l /dev/kvm || true
           nproc
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils wimtools genisoimage
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils imagemagick genisoimage acl
       - name: Fetch Microsoft evaluation ISO
         run: |
-          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 480 -o "$RUNNER_TEMP/win.iso" 'https://go.microsoft.com/fwlink/p/?LinkID=2195404'
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 480 -o "$RUNNER_TEMP/win.iso" 'https://software-download.microsoft.com/download/db/444969d5-f34g-4e03-ac9d-1f9786c69161/19044.1288.211006-0501.21h2_release_svc_refresh_CLIENT_LTSC_EVAL_x64FRE_zh-cn.iso'
           cd "$RUNNER_TEMP"
           ls -lh win.iso
           sha256sum win.iso
           7z l win.iso | grep -i 'sources/install.wim'
           df -h .
-      - name: Boot installation media in isolated guest
-        run: |
-          cd "$RUNNER_TEMP"
-          qemu-img create -f qcow2 os.qcow2 40G
-          accel=tcg
-          if test -c /dev/kvm; then
-            sudo setfacl -m u:"$USER":rw /dev/kvm
-            accel=kvm
-          fi
-          echo "Accelerator $accel"
-          qemu-system-x86_64 -accel "$accel" -m 3072 -smp 2 -nic none -display none -monitor unix:monitor,server=on,wait=off -drive file=os.qcow2,format=qcow2 -cdrom win.iso -boot d -daemonize
-          sleep 65
-          python3 - <<'PY'
-          import socket,time
-          s=socket.socket(socket.AF_UNIX)
-          s.connect('monitor')
-          s.sendall(b'screendump setup.ppm\n')
-          time.sleep(2)
-          s.sendall(b'quit\n')
-          PY
-          ls -l setup.ppm
-          sudo apt-get install -qq -y tesseract-ocr
-          tesseract setup.ppm stdout
+      - run: bash tools/windows/guest/run.sh
